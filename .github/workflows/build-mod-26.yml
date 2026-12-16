@@ -23,7 +23,13 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          DIR=$(find . -type d -name minecraft-mod-26 | head -n1)
+          F=$(grep -rl "minecraft_version=26" --include=gradle.properties . | head -n1)
+          if [ -z "$F" ]; then
+            echo "::error::Folder mod 26.4 tidak ditemukan di repo. Isi repo:"
+            find . -maxdepth 4 -not -path './.git/*' | head -80
+            exit 1
+          fi
+          DIR=$(dirname "$F")
           echo "Folder mod: $DIR"
           echo "$DIR" > mod_dir.txt
           cd "$DIR"
