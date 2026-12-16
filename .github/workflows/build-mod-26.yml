@@ -1,0 +1,38 @@
+name: Build mod (26.4)
+
+# Jalankan manual: tab Actions > "Build mod (26.4)" > Run workflow.
+# Hasilnya: file .jar di bagian Artifacts, dan build.log (selalu diunggah).
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Pasang Gradle 9.8.0 (dibutuhkan Loom 1.19)
+        run: |
+          curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-9.8.0-bin.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          /opt/gradle-9.8.0/bin/gradle --version
+      - name: Cari folder mod dan build
+        shell: bash
+        run: |
+          set -o pipefail
+          DIR=$(find . -type d -name minecraft-mod-26 | head -n1)
+          echo "Folder mod: $DIR"
+          echo "$DIR" > mod_dir.txt
+          cd "$DIR"
+          /opt/gradle-9.8.0/bin/gradle build --no-daemon 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: livechat-mod-26.4
+          path: |
+            build.log
+            mod_dir.txt
+            **/build/libs/*.jar

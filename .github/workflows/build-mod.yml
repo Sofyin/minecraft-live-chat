@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          DIR=$(dirname "$(find . -name build.gradle -not -path '*/node_modules/*' | head -n1)")
+          DIR=$(find . -type d -name minecraft-mod | head -n1)
           echo "Folder mod: $DIR"
           echo "$DIR" > mod_dir.txt
           cd "$DIR"
