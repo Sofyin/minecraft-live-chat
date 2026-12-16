@@ -1,10 +1,10 @@
 package livechat;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.particle.ParticleEffect;
-import net.minecraft.particle.ParticleType;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,13 +26,13 @@ public class EffectsManager {
     };
 
     private static class Emitter {
-        final ParticleEffect type;
+        final ParticleOptions type;
         final int perTick;
         final double radius;
         final double rise;
         int ticksLeft;
 
-        Emitter(ParticleEffect type, int perTick, double radius, double rise, int ticks) {
+        Emitter(ParticleOptions type, int perTick, double radius, double rise, int ticks) {
             this.type = type;
             this.perTick = perTick;
             this.radius = radius;
@@ -43,7 +43,7 @@ public class EffectsManager {
 
     private final ConfigManager cfg;
     private final List<Emitter> emitters = new ArrayList<>();
-    private final Map<String, ParticleEffect> cache = new HashMap<>();
+    private final Map<String, ParticleOptions> cache = new HashMap<>();
     private final Random rnd = new Random();
 
     public EffectsManager(ConfigManager cfg) {
@@ -67,14 +67,14 @@ public class EffectsManager {
         }
     }
 
-    private ParticleEffect resolve(String name) {
+    private ParticleOptions resolve(String name) {
         if (name == null || name.isBlank() || name.equalsIgnoreCase("none")) return null;
-        ParticleEffect cached = cache.get(name);
+        ParticleOptions cached = cache.get(name);
         if (cached != null) return cached;
         Identifier id = Identifier.tryParse(name.contains(":") ? name : "minecraft:" + name);
         if (id == null) return null;
-        ParticleType<?> t = Registries.PARTICLE_TYPE.get(id);
-        if (t instanceof ParticleEffect pe) {
+        ParticleType<?> t = BuiltInRegistries.PARTICLE_TYPE.getValue(id);
+        if (t instanceof ParticleOptions pe) {
             cache.put(name, pe);
             return pe;
         }
@@ -82,17 +82,17 @@ public class EffectsManager {
     }
 
     /** Memicu satu efek (dipakai juga untuk pratinjau di layar pengaturan). */
-    public void play(MinecraftClient mc, ConfigManager.FxCfg fx) {
-        if (fx == null || mc.world == null || mc.player == null) return;
-        ParticleEffect main = resolve(fx.main);
+    public void play(Minecraft mc, ConfigManager.FxCfg fx) {
+        if (fx == null || mc.level == null || mc.player == null) return;
+        ParticleOptions main = resolve(fx.main);
         if (main != null && fx.ticks > 0 && fx.perTick > 0) {
             emitters.add(new Emitter(main, fx.perTick, fx.radius, fx.rise, fx.ticks));
         }
-        ParticleEffect burst = resolve(fx.burst);
+        ParticleOptions burst = resolve(fx.burst);
         if (burst != null && fx.burstCount > 0) burst(mc, burst, fx.burstCount, fx.burstSpeed);
     }
 
-    public void onEvent(MinecraftClient mc, LiveMessage m) {
+    public void onEvent(Minecraft mc, LiveMessage m) {
         if (!cfg.effectsEnabled) return;
         switch (m.type()) {
             case "gift" -> {
@@ -108,13 +108,13 @@ public class EffectsManager {
         }
     }
 
-    public void goalReached(MinecraftClient mc) {
+    public void goalReached(Minecraft mc) {
         if (cfg.effectsEnabled) play(mc, cfg.fxGoal);
     }
 
     /** Dipanggil tiap tick di thread client. */
-    public void tick(MinecraftClient mc) {
-        if (mc.world == null || mc.player == null) {
+    public void tick(Minecraft mc) {
+        if (mc.level == null || mc.player == null) {
             emitters.clear();
             return;
         }
@@ -128,13 +128,13 @@ public class EffectsManager {
                 double a = rnd.nextDouble() * Math.PI * 2;
                 double r = e.radius * (0.6 + rnd.nextDouble() * 0.4);
                 double y = py + 0.2 + rnd.nextDouble() * 1.8;
-                mc.world.addParticle(e.type, px + Math.cos(a) * r, y, pz + Math.sin(a) * r, 0, e.rise, 0);
+                mc.level.addParticle(e.type, px + Math.cos(a) * r, y, pz + Math.sin(a) * r, 0, e.rise, 0);
             }
             if (--e.ticksLeft <= 0) it.remove();
         }
     }
 
-    private void burst(MinecraftClient mc, ParticleEffect type, int n, double speed) {
+    private void burst(Minecraft mc, ParticleOptions type, int n, double speed) {
         double cx = mc.player.getX();
         double cy = mc.player.getY() + 1.2;
         double cz = mc.player.getZ();
@@ -145,7 +145,7 @@ public class EffectsManager {
             double vx = Math.sin(phi) * Math.cos(theta) * speed;
             double vy = Math.cos(phi) * speed;
             double vz = Math.sin(phi) * Math.sin(theta) * speed;
-            mc.world.addParticle(type, cx, cy, cz, vx, vy, vz);
+            mc.level.addParticle(type, cx, cy, cz, vx, vy, vz);
         }
     }
 

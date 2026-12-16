@@ -1,13 +1,12 @@
 package livechat;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 
 import java.awt.Color;
 import java.util.ArrayDeque;
@@ -26,13 +25,13 @@ public class HudOverlay {
     private static final long BANNER_OUT_MS = 400;
 
     private static class Card {
-        final Text text;
+        final Component text;
         final String priority;
         final String platform;
         final long createdAt;
         float curY = Float.NaN; // posisi Y (lokal) yang bergerak halus menuju target
 
-        Card(Text text, String priority, String platform, long createdAt) {
+        Card(Component text, String priority, String platform, long createdAt) {
             this.text = text;
             this.priority = priority;
             this.platform = platform;
@@ -74,7 +73,7 @@ public class HudOverlay {
         this.cfg = cfg;
     }
 
-    public void add(Text text, String priority, String platform) {
+    public void add(Component text, String priority, String platform) {
         while (cards.size() >= Math.max(1, cfg.hudMaxCards)) cards.pollFirst();
         cards.addLast(new Card(text, priority, platform, System.currentTimeMillis()));
     }
@@ -113,16 +112,16 @@ public class HudOverlay {
     }
 
     // ---------- render nyata ----------
-    public void render(DrawContext ctx) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.options.hudHidden) return;
+    public void render(GuiGraphicsExtractor ctx) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.gui.hud.isHidden()) return;
         long now = System.currentTimeMillis();
         float dt = lastFrame == 0 ? 0.016f : Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
         float speed = Math.max(0.25f, cfg.animSpeedPercent / 100f);
         boolean anim = cfg.animationsEnabled;
-        int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
-        TextRenderer tr = mc.textRenderer;
+        int sw = ctx.guiWidth(), sh = ctx.guiHeight();
+        Font tr = mc.font;
 
         // banner
         long bannerMs = Math.max(1, cfg.bannerSeconds) * 1000L;
@@ -143,7 +142,7 @@ public class HudOverlay {
     }
 
     // ---------- pratinjau (data contoh, tanpa mengubah state) ----------
-    public void previewCards(DrawContext ctx, TextRenderer tr, int sw, int sh, long now) {
+    public void previewCards(GuiGraphicsExtractor ctx, Font tr, int sw, int sh, long now) {
         List<Card> sample = new ArrayList<>();
         long created = now - 5000;
         sample.add(new Card(MessageRenderer.render(LiveMessage.local("comment", "tiktok", "Rina",
@@ -155,7 +154,7 @@ public class HudOverlay {
         drawCards(ctx, tr, sw, sh, now, 0.016f, 1f, false, sample, true);
     }
 
-    public void previewBanner(DrawContext ctx, TextRenderer tr, int sw, int sh, long now) {
+    public void previewBanner(GuiGraphicsExtractor ctx, Font tr, int sw, int sh, long now) {
         float speed = Math.max(0.25f, cfg.animSpeedPercent / 100f);
         int accent = ConfigManager.rgb(cfg.giftColor2, 0xFFAA00);
         Banner b = new Banner("★ Rina ★", false, accent, "Rose x1", 120, accent, 8, "tiktok");
@@ -165,23 +164,23 @@ public class HudOverlay {
     }
 
     // ---------- gambar banner ----------
-    private static Text rainbowText(String s, long clock) {
-        MutableText t = Text.empty();
+    private static Component rainbowText(String s, long clock) {
+        MutableComponent t = Component.empty();
         for (int i = 0; i < s.length(); i++) {
             float hue = ((clock / 6 + i * 22L) % 360L) / 360f;
             int rgb = Color.HSBtoRGB(hue, 0.55f, 1f) & 0xFFFFFF;
-            t.append(Text.literal(String.valueOf(s.charAt(i))).styled(st -> st.withColor(rgb).withBold(true)));
+            t.append(Component.literal(String.valueOf(s.charAt(i))).withStyle(st -> st.withColor(rgb).withBold(true)));
         }
         return t;
     }
 
     /** Isi persegi dengan batas kiri/kanan dipotong ke area tertentu (tanpa scissor). */
-    private static void fillClipped(DrawContext ctx, int x1, int y1, int x2, int y2, int clipL, int clipR, int argb) {
+    private static void fillClipped(GuiGraphicsExtractor ctx, int x1, int y1, int x2, int y2, int clipL, int clipR, int argb) {
         int a = Math.max(x1, clipL), b = Math.min(x2, clipR);
         if (b > a) ctx.fill(a, y1, b, y2, argb);
     }
 
-    private void drawBanner(DrawContext ctx, TextRenderer tr, Banner b, int sw, int sh, long age, long now,
+    private void drawBanner(GuiGraphicsExtractor ctx, Font tr, Banner b, int sw, int sh, long age, long now,
                             float speed, boolean anim, long bannerMs) {
         long outMs = Math.max(1L, (long) (BANNER_OUT_MS / speed));
         float t = age * speed; // jam animasi
@@ -202,26 +201,26 @@ public class HudOverlay {
 
         boolean rainbow = b.rainbow && anim && cfg.rainbowTitle;
         int titleRgb = b.rainbow && !rainbow ? b.accent : b.titleRgb;
-        Text title = rainbow ? rainbowText(b.title, (long) (now * speed))
-                : Text.literal(b.title).styled(st -> st.withColor(titleRgb).withBold(true));
+        Component title = rainbow ? rainbowText(b.title, (long) (now * speed))
+                : Component.literal(b.title).withStyle(st -> st.withColor(titleRgb).withBold(true));
         String subStr = b.sub;
         if (b.coins > 0) {
             float p = anim && cfg.bannerCountUp ? easeOutCubic((t - 150) / 900f) : 1f;
             subStr += "  (" + Math.round(b.coins * p) + " " + T.t("coin") + ")";
         }
-        Text sub = Text.literal(subStr).formatted(Formatting.YELLOW);
+        Component sub = Component.literal(subStr).withStyle(ChatFormatting.YELLOW);
 
         IconManager icons = IconManager.get();
         boolean badge = b.platform != null && cfg.platformBadgeBanner;
         int badgeW = badge ? icons.width(tr, cfg, b.platform) + 8 : 0;
-        int w = Math.max(tr.getWidth(title), tr.getWidth(sub)) + 40 + badgeW * 2; // simetris agar teks di tengah
+        int w = Math.max(tr.width(title), tr.width(sub)) + 40 + badgeW * 2; // simetris agar teks di tengah
         int h = Math.max(30, badge ? cfg.platformBadgeSize + 8 : 0);
 
         ConfigManager.Transform tf = cfg.tfBanner;
         float s = Layout.scale(tf);
         int[] pos = Layout.place(tf, sw, sh, Math.round(w * s), Math.round(h * s));
 
-        MatrixStack m = ctx.getMatrices();
+        Gx.Mat m = Gx.mat(ctx);
         m.push();
         m.translate(pos[0], pos[1], 0);
         m.scale(s, s, 1f);
@@ -253,8 +252,8 @@ public class HudOverlay {
             }
         }
 
-        ctx.drawCenteredTextWithShadow(tr, title, cx, y + h / 2 - 9, (aText << 24) | 0xFFFFFF);
-        ctx.drawCenteredTextWithShadow(tr, sub, cx, y + h / 2 + 3, (aText << 24) | 0xFFFFFF);
+        Gx.centered(ctx, tr, title, cx, y + h / 2 - 9, (aText << 24) | 0xFFFFFF);
+        Gx.centered(ctx, tr, sub, cx, y + h / 2 + 3, (aText << 24) | 0xFFFFFF);
         if (badge) icons.draw(ctx, tr, cfg, b.platform, x + 8, y + (h - cfg.platformBadgeSize) / 2, aText);
 
         // kilauan berkedip di sekitar banner
@@ -278,7 +277,7 @@ public class HudOverlay {
     }
 
     // ---------- gambar kartu ----------
-    private void drawCards(DrawContext ctx, TextRenderer tr, int sw, int sh, long now, float dt, float speed,
+    private void drawCards(GuiGraphicsExtractor ctx, Font tr, int sw, int sh, long now, float dt, float speed,
                            boolean anim, Collection<Card> list, boolean preview) {
         if (list.isEmpty()) return;
         IconManager icons = IconManager.get();
@@ -288,14 +287,14 @@ public class HudOverlay {
         int width = cfg.hudWidth;
 
         // lewat 1: ukur tiap kartu supaya kotak total diketahui (untuk anchor tengah/bawah)
-        List<List<OrderedText>> allLines = new ArrayList<>();
+        List<List<FormattedCharSequence>> allLines = new ArrayList<>();
         List<Boolean> badges = new ArrayList<>();
         List<Integer> badgeWs = new ArrayList<>();
         int total = 0;
         for (Card c : list) {
             boolean badge = c.platform != null && cfg.platformBadgeHud;
             int badgeW = badge ? icons.width(tr, cfg, c.platform) + 3 : 0;
-            List<OrderedText> lines = tr.wrapLines(c.text, width - 10 - badgeW);
+            List<FormattedCharSequence> lines = tr.split(c.text, width - 10 - badgeW);
             int h = Math.max(lines.size() * 10 + 6, badge ? cfg.platformBadgeSize + 6 : 0);
             allLines.add(lines);
             badges.add(badge);
@@ -316,7 +315,7 @@ public class HudOverlay {
         int accUrgent = ConfigManager.rgb(cfg.hudUrgentAccent, 0xFF5555);
         float opacity = cfg.bgFactor(cfg.tfCards);
 
-        MatrixStack m = ctx.getMatrices();
+        Gx.Mat m = Gx.mat(ctx);
         m.push();
         m.translate(pos[0], pos[1], 0);
         m.scale(s, s, 1f);
@@ -324,7 +323,7 @@ public class HudOverlay {
         int y = 0;
         int idx = 0;
         for (Card c : list) {
-            List<OrderedText> lines = allLines.get(idx);
+            List<FormattedCharSequence> lines = allLines.get(idx);
             boolean badge = badges.get(idx);
             int badgeW = badgeWs.get(idx);
             idx++;
@@ -406,8 +405,8 @@ public class HudOverlay {
 
             if (badge) icons.draw(ctx, tr, cfg, c.platform, x + 6, cy + 3, aText);
             int ly = cy + 3;
-            for (OrderedText line : lines) {
-                ctx.drawText(tr, line, x + 6 + badgeW, ly, (aText << 24) | 0xFFFFFF, true);
+            for (FormattedCharSequence line : lines) {
+                Gx.text(ctx, tr, line, x + 6 + badgeW, ly, (aText << 24) | 0xFFFFFF, true);
                 ly += 10;
             }
             m.pop();

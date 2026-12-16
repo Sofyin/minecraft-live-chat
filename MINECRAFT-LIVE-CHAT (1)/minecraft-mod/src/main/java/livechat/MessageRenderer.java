@@ -1,14 +1,14 @@
 package livechat;
 
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 
 /** Mengubah LiveMessage menjadi teks chat Minecraft berwarna. */
 public class MessageRenderer {
 
-    private static MutableText colored(String s, int rgb, boolean bold) {
-        return Text.literal(s).styled(st -> st.withColor(rgb).withBold(bold));
+    private static MutableComponent colored(String s, int rgb, boolean bold) {
+        return Component.literal(s).withStyle(st -> st.withColor(rgb).withBold(bold));
     }
 
     /** Buang karakter kontrol dan kode warna agar penonton tak bisa memalsukan format. */
@@ -19,17 +19,17 @@ public class MessageRenderer {
     }
 
     /** Tag platform berwarna di awal baris chat, mis. [TT] atau [YT]. */
-    private static MutableText platformTag(LiveMessage m, ConfigManager cfg) {
-        if (!cfg.platformTagChat) return Text.empty();
+    private static MutableComponent platformTag(LiveMessage m, ConfigManager cfg) {
+        if (!cfg.platformTagChat) return Component.empty();
         return colored("[" + Platforms.tag(m.platform()) + "] ", Platforms.color(cfg, m.platform()), true);
     }
 
-    public static Text render(LiveMessage m, ConfigManager cfg) {
-        MutableText tag = platformTag(m, cfg);
+    public static Component render(LiveMessage m, ConfigManager cfg) {
+        MutableComponent tag = platformTag(m, cfg);
         return tag.append(renderBody(m, cfg));
     }
 
-    private static MutableText renderBody(LiveMessage m, ConfigManager cfg) {
+    private static MutableComponent renderBody(LiveMessage m, ConfigManager cfg) {
         String name = clean(m.nickname(), 40);
         String body = clean(m.message(), cfg.maxMessageLength);
 
@@ -43,8 +43,8 @@ public class MessageRenderer {
                         .append(colored(" " + T.f("sent %s!", gift), c, false));
             }
             case "follow":
-                return Text.literal(cfg.prefix + " " + name + " " + T.t("started following"))
-                        .formatted(Formatting.GRAY, Formatting.ITALIC);
+                return Component.literal(cfg.prefix + " " + name + " " + T.t("started following"))
+                        .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
             case "subscribe": {
                 int c = ConfigManager.rgb(cfg.subscribeColor, 0xFFAA00);
                 return colored("★ " + cfg.prefix + " " + name + " " + T.t("became a member!"), c, true);
@@ -61,7 +61,7 @@ public class MessageRenderer {
             return colored("★★ ", c, true)
                     .append(colored(cfg.prefix + " ", c, true))
                     .append(colored(name, c, true))
-                    .append(Text.literal(": ").formatted(Formatting.WHITE))
+                    .append(Component.literal(": ").withStyle(ChatFormatting.WHITE))
                     .append(colored(body, c, true));
         }
         if (prio) {
@@ -69,13 +69,13 @@ public class MessageRenderer {
             return colored("★ ", c, false)
                     .append(colored(cfg.prefix + " ", c, false))
                     .append(colored(name, c, true))
-                    .append(Text.literal(": ").formatted(Formatting.WHITE))
-                    .append(Text.literal(body).formatted(Formatting.YELLOW));
+                    .append(Component.literal(": ").withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal(body).withStyle(ChatFormatting.YELLOW));
         }
         int c = ConfigManager.rgb(cfg.normalColor, 0x55FFFF);
         return colored(cfg.prefix + " ", c, false)
                 .append(colored(name, c, false))
-                .append(Text.literal(": ").formatted(Formatting.GRAY))
-                .append(Text.literal(body).formatted(Formatting.WHITE));
+                .append(Component.literal(": ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(body).withStyle(ChatFormatting.WHITE));
     }
 }

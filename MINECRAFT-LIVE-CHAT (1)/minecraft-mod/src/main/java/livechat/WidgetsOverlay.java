@@ -1,9 +1,8 @@
 package livechat;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,15 +51,15 @@ public class WidgetsOverlay {
     }
 
     // ---------- render nyata ----------
-    public void render(DrawContext ctx) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.options.hudHidden || (mc.player == null && !chat.simulating())) return;
+    public void render(GuiGraphicsExtractor ctx) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.gui.hud.isHidden() || (mc.player == null && !chat.simulating())) return;
         long now = System.currentTimeMillis();
         float dt = lastFrame == 0 ? 0.016f : Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
         float speed = Math.max(0.25f, cfg.animSpeedPercent / 100f);
-        int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
-        TextRenderer tr = mc.textRenderer;
+        int sw = ctx.guiWidth(), sh = ctx.guiHeight();
+        Font tr = mc.font;
 
         if (cfg.nowPlayingOn) {
             ChatManager.NowPlaying np = chat.nowPlaying();
@@ -136,7 +135,7 @@ public class WidgetsOverlay {
      * Posisikan kotak (w,h belum diskalakan) dengan transform, lalu jalankan gambar di koordinat lokal (0,0).
      * p = kemajuan animasi masuk 0..1 (1 = selesai); gaya diambil dari cfg.animStyleWidgets.
      */
-    private void withTransform(DrawContext ctx, ConfigManager.Transform tf, int sw, int sh, int w, int h,
+    private void withTransform(GuiGraphicsExtractor ctx, ConfigManager.Transform tf, int sw, int sh, int w, int h,
                                float p, Runnable draw) {
         float s = Layout.scale(tf);
         int[] pos = Layout.place(tf, sw, sh, Math.round(w * s), Math.round(h * s));
@@ -157,7 +156,7 @@ public class WidgetsOverlay {
                 }
             }
         }
-        MatrixStack m = ctx.getMatrices();
+        Gx.Mat m = Gx.mat(ctx);
         m.push();
         m.translate(pos[0], pos[1], 0);
         m.scale(s, s, 1f);
@@ -180,7 +179,7 @@ public class WidgetsOverlay {
     }
 
     // ---------- pratinjau ----------
-    public void previewNowPlaying(DrawContext ctx, TextRenderer tr, int sw, int sh, long now) {
+    public void previewNowPlaying(GuiGraphicsExtractor ctx, Font tr, int sw, int sh, long now) {
         ChatManager.NowPlaying np = new ChatManager.NowPlaying();
         np.playing = true;
         np.title = T.t("Sample Song Title");
@@ -193,7 +192,7 @@ public class WidgetsOverlay {
                 () -> drawNowPlaying(ctx, tr, np, now, 1f, 1f));
     }
 
-    public void previewTopGifters(DrawContext ctx, TextRenderer tr, int sw, int sh, long now) {
+    public void previewTopGifters(GuiGraphicsExtractor ctx, Font tr, int sw, int sh, long now) {
         int n = Math.max(1, Math.min(10, cfg.topGifterCount));
         String[] names = {"Rina", "Budi", "Sora", "Aiko", "Dewi", "Hana", "Joko", "Kenji", "Lina", "Mika"};
         String[] plats = {"tiktok", "youtube", "twitch", "saweria"};
@@ -208,7 +207,7 @@ public class WidgetsOverlay {
                 () -> drawTopGifters(ctx, tr, list, now, 0.016f, 1f));
     }
 
-    public void previewGoals(DrawContext ctx, TextRenderer tr, int sw, int sh, long now) {
+    public void previewGoals(GuiGraphicsExtractor ctx, Font tr, int sw, int sh, long now) {
         List<GoalManager.Goal> list = new ArrayList<>();
         long[][] sample = {{81, 160}, {640, 1000}, {45, 100}, {3, 5}};
         String[] ids = {"follow", "like", "coin", "sub"};
@@ -239,7 +238,7 @@ public class WidgetsOverlay {
 
     private int nowPlayingH() { return cfg.npShowProgress ? 32 : 26; }
 
-    private void drawNowPlaying(DrawContext ctx, TextRenderer tr, ChatManager.NowPlaying np, long now, float speed,
+    private void drawNowPlaying(GuiGraphicsExtractor ctx, Font tr, ChatManager.NowPlaying np, long now, float speed,
                                 float fade) {
         int w = nowPlayingW();
         int h = nowPlayingH();
@@ -258,12 +257,12 @@ public class WidgetsOverlay {
             }
             tx = 26;
         } else {
-            ctx.drawText(tr, "♪", 6, 4, argb(a, SPOTIFY), false);
+            Gx.text(ctx, tr, "♪", 6, 4, argb(a, SPOTIFY), false);
             tx = 18;
         }
         int avail = w - 6 - tx;
-        ctx.drawText(tr, marquee(tr, np.title, avail, now, speed), tx, 4, argb(a, 0xFFFFFF), true);
-        ctx.drawText(tr, marquee(tr, np.artist, avail, now + 700, speed), tx, 15, argb(a, 0xAAAAAA), false);
+        Gx.text(ctx, tr, marquee(tr, np.title, avail, now, speed), tx, 4, argb(a, 0xFFFFFF), true);
+        Gx.text(ctx, tr, marquee(tr, np.artist, avail, now + 700, speed), tx, 15, argb(a, 0xAAAAAA), false);
 
         if (cfg.npShowProgress && np.durationMs > 0) {
             int by = h - 6;
@@ -275,26 +274,26 @@ public class WidgetsOverlay {
     }
 
     /** Teks berjalan jika lebih lebar dari area; jika tidak, teks statis. */
-    private static String marquee(TextRenderer tr, String s, int avail, long now, float speed) {
+    private static String marquee(Font tr, String s, int avail, long now, float speed) {
         if (s == null || s.isEmpty()) return "";
-        if (tr.getWidth(s) <= avail) return s;
+        if (tr.width(s) <= avail) return s;
         String loop = s + "   ";
         int pos = (int) ((now * speed / 180f) % loop.length());
         String rot = loop.substring(pos) + loop.substring(0, pos) + loop;
-        return tr.trimToWidth(rot, avail);
+        return tr.plainSubstrByWidth(rot, avail);
     }
 
     // ---------- top gifter ----------
     private static int topGifterH(int rows) { return 14 + rows * 11; }
 
-    private void drawTopGifters(DrawContext ctx, TextRenderer tr, List<TopGifters.Entry> top, long now, float dt,
+    private void drawTopGifters(GuiGraphicsExtractor ctx, Font tr, List<TopGifters.Entry> top, long now, float dt,
                                 float speed) {
         int w = cfg.tgWidth;
         int h = topGifterH(top.size());
         IconManager icons = IconManager.get();
         ctx.fill(0, 0, w, h, bgArgb(160, 0x000000));
         ctx.fill(0, 0, 2, h, argb(255, 0xFFD700));
-        ctx.drawText(tr, pick(cfg.tgTitle, "TOP GIFTERS"), 6, 3, argb(255, 0xFFD700), true);
+        Gx.text(ctx, tr, pick(cfg.tgTitle, "TOP GIFTERS"), 6, 3, argb(255, 0xFFD700), true);
 
         float follow = Math.min(1f, dt * 10f * speed);
         for (int i = 0; i < top.size(); i++) {
@@ -305,25 +304,25 @@ public class WidgetsOverlay {
             boolean flash = now < e.flashUntil && (now / 120) % 2 == 0;
             int color = i < 3 ? MEDAL[i] : 0xFFFFFF;
             if (flash) ctx.fill(2, ry - 1, w, ry + 10, argb(50, 0xFFFFFF));
-            ctx.drawText(tr, (i + 1) + ".", 6, ry, argb(255, color), false);
-            int nx = 6 + tr.getWidth("10.");
+            Gx.text(ctx, tr, (i + 1) + ".", 6, ry, argb(255, color), false);
+            int nx = 6 + tr.width("10.");
             if (cfg.platformBadgeHud) {
                 int bw = icons.width(tr, cfg, e.platform);
                 icons.draw(ctx, tr, cfg, e.platform, nx, ry - 1, 255);
                 nx += bw + 3;
             }
             String coins = TopGifters.compact(e.coins);
-            int cw = tr.getWidth(coins);
-            String name = tr.trimToWidth(e.name, w - 6 - cw - 4 - nx);
-            ctx.drawText(tr, name, nx, ry, argb(255, 0xFFFFFF), true);
-            ctx.drawText(tr, coins, w - 6 - cw, ry, argb(255, color), false);
+            int cw = tr.width(coins);
+            String name = tr.plainSubstrByWidth(e.name, w - 6 - cw - 4 - nx);
+            Gx.text(ctx, tr, name, nx, ry, argb(255, 0xFFFFFF), true);
+            Gx.text(ctx, tr, coins, w - 6 - cw, ry, argb(255, color), false);
         }
     }
 
     // ---------- target ----------
     private static int goalsH(int n) { return n * 17 - 3; }
 
-    private void drawGoals(DrawContext ctx, TextRenderer tr, List<GoalManager.Goal> goals, long now, float dt,
+    private void drawGoals(GuiGraphicsExtractor ctx, Font tr, List<GoalManager.Goal> goals, long now, float dt,
                            float speed) {
         int w = Math.max(100, cfg.goalWidth);
         int y = 0;
@@ -345,7 +344,7 @@ public class WidgetsOverlay {
                 if (b > a) ctx.fill(a, y + 1, b, y + h - 1, argb(60, 0xFFFFFF));
             }
             String label = chat.goalLabel(g) + "  " + TopGifters.compact(g.current) + " / " + TopGifters.compact(g.target);
-            ctx.drawCenteredTextWithShadow(tr, label, w / 2, y + 3, argb(255, 0xFFFFFF));
+            Gx.centered(ctx, tr, label, w / 2, y + 3, argb(255, 0xFFFFFF));
             y += h + 3;
         }
     }
@@ -356,39 +355,39 @@ public class WidgetsOverlay {
         return cur + " " + String.format("%,d", v).replace(',', '.');
     }
 
-    private void drawDonation(DrawContext ctx, TextRenderer tr, long total, long now, float speed) {
+    private void drawDonation(GuiGraphicsExtractor ctx, Font tr, long total, long now, float speed) {
         int w = cfg.donationWidth;
         int h = donationH();
         int accent = ConfigManager.rgb(cfg.donationColor, 0xFAA21B);
         ctx.fill(0, 0, w, h, bgArgb(160, 0x000000));
         ctx.fill(0, 0, 2, h, argb(255, accent));
-        ctx.drawText(tr, pick(cfg.donationTitle, "DONATIONS"), 6, 3, argb(255, accent), true);
+        Gx.text(ctx, tr, pick(cfg.donationTitle, "DONATIONS"), 6, 3, argb(255, accent), true);
         // angka naik halus menuju total
         if (donShown < 0 || !cfg.animationsEnabled) donShown = total;
         else donShown += (total - donShown) * 0.12;
         if (Math.abs(total - donShown) < 1) donShown = total;
         String s = money(cfg.donationCurrency, Math.round(donShown));
-        ctx.drawText(tr, s, 6, 15, argb(255, 0xFFFFFF), true);
+        Gx.text(ctx, tr, s, 6, 15, argb(255, 0xFFFFFF), true);
         if (cfg.donationGoalOn) {
             long target = Math.max(1, cfg.donationGoalTarget);
             float p = clamp01(total / (float) target);
             ctx.fill(6, h - 9, w - 6, h - 5, argb(120, 0x555555));
             ctx.fill(6, h - 9, 6 + Math.round((w - 12) * p), h - 5, argb(255, accent));
             String t = Math.round(p * 100) + "%";
-            ctx.drawText(tr, t, w - 6 - tr.getWidth(t), 15, argb(255, accent), false);
+            Gx.text(ctx, tr, t, w - 6 - tr.width(t), 15, argb(255, accent), false);
         }
     }
 
     private double donShown = -1;
 
     // ---------- catatan ----------
-    private List<String> noteLines(TextRenderer tr) {
+    private List<String> noteLines(Font tr) {
         List<String> out = new ArrayList<>();
         int avail = cfg.noteWidth - 12;
         for (String part : cfg.noteText.split("\\|")) {
             String p = part.trim();
             if (p.isEmpty()) continue;
-            for (var o : tr.wrapLines(net.minecraft.text.Text.literal(p), avail)) {
+            for (var o : tr.split(net.minecraft.network.chat.Component.literal(p), avail)) {
                 StringBuilder sb = new StringBuilder();
                 o.accept((i, st, cp) -> { sb.appendCodePoint(cp); return true; });
                 out.add(sb.toString());
@@ -403,7 +402,7 @@ public class WidgetsOverlay {
         return 8 + (title ? 12 : 0) + Math.max(1, lines.size()) * 10;
     }
 
-    private void drawNote(DrawContext ctx, TextRenderer tr, List<String> lines) {
+    private void drawNote(GuiGraphicsExtractor ctx, Font tr, List<String> lines) {
         int w = cfg.noteWidth;
         int h = noteH(lines);
         int accent = ConfigManager.rgb(cfg.noteColor, 0xFFD166);
@@ -411,11 +410,11 @@ public class WidgetsOverlay {
         ctx.fill(0, 0, 2, h, argb(255, accent));
         int y = 4;
         if (!cfg.noteTitle.isBlank()) {
-            ctx.drawText(tr, cfg.noteTitle.trim(), 6, y, argb(255, accent), true);
+            Gx.text(ctx, tr, cfg.noteTitle.trim(), 6, y, argb(255, accent), true);
             y += 12;
         }
         for (String l : lines) {
-            ctx.drawText(tr, l, 6, y, argb(255, 0xFFFFFF), false);
+            Gx.text(ctx, tr, l, 6, y, argb(255, 0xFFFFFF), false);
             y += 10;
         }
     }
@@ -429,11 +428,11 @@ public class WidgetsOverlay {
         return Math.min(Math.round(w * 0.9f), Math.max(20, Math.round(w * (p.imgH / (float) p.imgW))));
     }
 
-    private int mediaH(TextRenderer tr, MediaShare.Panel p) {
+    private int mediaH(Font tr, MediaShare.Panel p) {
         return 8 + mediaImgH(p) + (mediaImgH(p) > 0 ? 4 : 0) + MEDIA_TEXT_H;
     }
 
-    private void drawMedia(DrawContext ctx, TextRenderer tr, MediaShare.Panel p, long now) {
+    private void drawMedia(GuiGraphicsExtractor ctx, Font tr, MediaShare.Panel p, long now) {
         int w = cfg.mediaWidth;
         int h = mediaH(tr, p);
         int accent = Platforms.color(cfg, p.platform);
@@ -445,35 +444,35 @@ public class WidgetsOverlay {
             int iw = w - 8;
             net.minecraft.util.Identifier tex = p.preview ? null : p.frameAt(now);
             if (tex != null) {
-                ctx.drawTexture(net.minecraft.client.render.RenderLayer::getGuiTextured, tex, 4, y, 0f, 0f, iw, ih,
+                Gx.blit(ctx, tex, 4, y, 0f, 0f, iw, ih,
                         iw, ih);
             } else {
                 ctx.fill(4, y, 4 + iw, y + ih, argb(255, 0x23262E));
                 String ph = p.preview ? T.t("MEDIA") : T.t("loading...");
                 VideoPlayer lv = p.video;
                 if (!p.preview && lv != null && !lv.status().isEmpty() && !lv.failed()) ph = lv.status();
-                ctx.drawCenteredTextWithShadow(tr, ph, w / 2, y + ih / 2 - 4, argb(255, 0x8A8F9C));
+                Gx.centered(ctx, tr, ph, w / 2, y + ih / 2 - 4, argb(255, 0x8A8F9C));
             }
             y += ih + 4;
         }
-        String head = tr.trimToWidth(p.donor + "  " + p.amountText, w - 8);
-        ctx.drawText(tr, head, 4, y, argb(255, accent), true);
-        String note = tr.trimToWidth(p.note == null ? "" : p.note, w - 8);
-        ctx.drawText(tr, note, 4, y + 11, argb(255, 0xDDDDDD), false);
+        String head = tr.plainSubstrByWidth(p.donor + "  " + p.amountText, w - 8);
+        Gx.text(ctx, tr, head, 4, y, argb(255, accent), true);
+        String note = tr.plainSubstrByWidth(p.note == null ? "" : p.note, w - 8);
+        Gx.text(ctx, tr, note, 4, y + 11, argb(255, 0xDDDDDD), false);
         VideoPlayer vp = p.video;
         if (vp != null && vp.failed() && !vp.status().isEmpty()) {
-            ctx.drawText(tr, tr.trimToWidth("▶ " + vp.status(), w - 8), 4, y + 22, argb(255, 0xFF8A8A), false);
+            Gx.text(ctx, tr, tr.plainSubstrByWidth("▶ " + vp.status(), w - 8), 4, y + 22, argb(255, 0xFF8A8A), false);
         } else if (p.url.isEmpty() && !p.preview && "video".equals(p.kind) && vp == null) {
-            ctx.drawText(tr, "▶ " + T.t("video media share"), 4, y + 22, argb(255, 0x8A8F9C), false);
+            Gx.text(ctx, tr, "▶ " + T.t("video media share"), 4, y + 22, argb(255, 0x8A8F9C), false);
         }
     }
 
-    private void drawWeb(DrawContext ctx, TextRenderer tr, ConfigManager.WebWidget ww, String wid, boolean preview) {
+    private void drawWeb(GuiGraphicsExtractor ctx, Font tr, ConfigManager.WebWidget ww, String wid, boolean preview) {
         int w = ww.displayWidth, h = ww.displayHeight();
         ctx.fill(0, 0, w, h, bgArgb(160, 0x000000));
         net.minecraft.util.Identifier tex = chat.web().texture(wid);
         if (tex != null) {
-            ctx.drawTexture(net.minecraft.client.render.RenderLayer::getGuiTextured, tex, 0, 0, 0f, 0f, w, h, w, h);
+            Gx.blit(ctx, tex, 0, 0, 0f, 0f, w, h, w, h);
             return;
         }
         String st = chat.web().state(wid);
@@ -481,27 +480,27 @@ public class WidgetsOverlay {
                 : T.t(preview ? "Web widget" : "loading...");
         int color = "error".equals(st) ? 0xFFFF8A8A : 0xFF8A8F9C;
         ctx.fill(0, 0, w, h, argb(120, 0x23262E));
-        int y = Math.max(2, h / 2 - 4 * Math.min(3, Math.max(1, tr.getWidth(msg) / Math.max(40, w - 8) + 1)));
-        for (net.minecraft.text.OrderedText line : tr.wrapLines(net.minecraft.text.Text.literal(msg), w - 8)) {
+        int y = Math.max(2, h / 2 - 4 * Math.min(3, Math.max(1, tr.width(msg) / Math.max(40, w - 8) + 1)));
+        for (net.minecraft.util.FormattedCharSequence line : tr.split(net.minecraft.network.chat.Component.literal(msg), w - 8)) {
             if (y > h - 9) break;
-            ctx.drawTextWithShadow(tr, line, 4, y, color);
+            Gx.shadow(ctx, tr, line, 4, y, color);
             y += 10;
         }
     }
 
-    public void previewWeb(DrawContext ctx, TextRenderer tr, int sw, int sh, long now, int index) {
+    public void previewWeb(GuiGraphicsExtractor ctx, Font tr, int sw, int sh, long now, int index) {
         if (index < 0 || index >= cfg.webWidgets.size()) return;
         ConfigManager.WebWidget ww = cfg.webWidgets.get(index);
         withTransform(ctx, ww.tf, sw, sh, ww.displayWidth, ww.displayHeight(), 1f,
                 () -> drawWeb(ctx, tr, ww, "w" + (index + 1), true));
     }
 
-    public void previewDonation(DrawContext ctx, TextRenderer tr, int sw, int sh, long now) {
+    public void previewDonation(GuiGraphicsExtractor ctx, Font tr, int sw, int sh, long now) {
         withTransform(ctx, cfg.tfDonation, sw, sh, cfg.donationWidth, donationH(), 1f,
                 () -> drawDonation(ctx, tr, Math.max(cfg.donationTotal, 125000), now, 1f));
     }
 
-    public void previewNote(DrawContext ctx, TextRenderer tr, int sw, int sh, long now) {
+    public void previewNote(GuiGraphicsExtractor ctx, Font tr, int sw, int sh, long now) {
         String saved = cfg.noteText;
         if (saved.isBlank()) cfg.noteText = T.t("Your note goes here.");
         try {
@@ -512,7 +511,7 @@ public class WidgetsOverlay {
         }
     }
 
-    public void previewMedia(DrawContext ctx, TextRenderer tr, int sw, int sh, long now) {
+    public void previewMedia(GuiGraphicsExtractor ctx, Font tr, int sw, int sh, long now) {
         MediaShare.Panel p = MediaShare.samplePanel();
         withTransform(ctx, cfg.tfMedia, sw, sh, cfg.mediaWidth, mediaH(tr, p), 1f, () -> drawMedia(ctx, tr, p, now));
     }

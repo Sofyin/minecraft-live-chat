@@ -1,9 +1,9 @@
 package livechat;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.resources.Identifier;
 
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
@@ -115,9 +115,9 @@ public class SoundPlayer {
     private void playVanilla(String id, float pitch, float vol) {
         Identifier ident = Identifier.tryParse(id);
         if (ident == null) return;
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> mc.getSoundManager().play(
-                PositionedSoundInstance.master(SoundEvent.of(ident), pitch, vol)));
+                SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(ident), pitch, vol)));
     }
 
     private void playFile(String name, float vol) {

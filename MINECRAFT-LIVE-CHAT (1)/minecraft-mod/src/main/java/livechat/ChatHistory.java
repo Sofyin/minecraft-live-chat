@@ -1,13 +1,13 @@
 package livechat;
 
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /** Riwayat pesan yang sudah tampil (termasuk yang sudah hilang dari HUD). Yang melebihi batas dibuang. */
 public class ChatHistory {
-    public record Entry(long time, Text text, String type) { }
+    public record Entry(long time, Component text, String type) { }
 
     private final ConfigManager cfg;
     private final List<Entry> entries = new ArrayList<>();
@@ -16,7 +16,7 @@ public class ChatHistory {
         this.cfg = cfg;
     }
 
-    public synchronized void add(Text text, String type) {
+    public synchronized void add(Component text, String type) {
         int max = Math.max(0, cfg.historyMax);
         if (max == 0) {
             entries.clear();

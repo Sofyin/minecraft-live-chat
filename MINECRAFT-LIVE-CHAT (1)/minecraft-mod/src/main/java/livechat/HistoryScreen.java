@@ -1,11 +1,11 @@
 package livechat;
 
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Component;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -16,7 +16,7 @@ import java.util.List;
 public class HistoryScreen extends Screen {
 
     private final Screen parent;
-    private final List<List<OrderedText>> lines = new ArrayList<>();
+    private final List<List<FormattedCharSequence>> lines = new ArrayList<>();
     private final List<String> stamps = new ArrayList<>();
     private int px, py, pw, ph;
     private int contentH;
@@ -24,16 +24,16 @@ public class HistoryScreen extends Screen {
     private boolean stick = true; // tetap di bawah saat pertama dibuka
 
     public HistoryScreen(Screen parent) {
-        super(Text.literal("History"));
+        super(Component.literal("History"));
         this.parent = parent;
     }
 
     @Override
-    public boolean shouldPause() { return false; }
+    public boolean isPauseScreen() { return false; }
 
     @Override
-    public void close() {
-        if (client != null) client.setScreen(parent);
+    public void onClose() {
+        if (minecraft != null) minecraft.gui.setScreen(parent);
     }
 
     @Override
@@ -42,12 +42,12 @@ public class HistoryScreen extends Screen {
         ph = height - 30;
         px = (width - pw) / 2;
         py = 15;
-        addDrawableChild(ButtonWidget.builder(Text.literal(T.t("Clear")), b -> {
+        addRenderableWidget(Button.builder(Component.literal(T.t("Clear")), b -> {
             LiveChatMod.chat().history().clear();
             rebuild();
-        }).dimensions(px + pw - 140, py + ph - 24, 64, 18).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal(T.t("Close")), b -> close())
-                .dimensions(px + pw - 72, py + ph - 24, 64, 18).build());
+        }).bounds(px + pw - 140, py + ph - 24, 64, 18).build());
+        addRenderableWidget(Button.builder(Component.literal(T.t("Close")), b -> onClose())
+                .bounds(px + pw - 72, py + ph - 24, 64, 18).build());
         rebuild();
     }
 
@@ -58,7 +58,7 @@ public class HistoryScreen extends Screen {
         int wrap = pw - 24 - 50;
         int total = 0;
         for (ChatHistory.Entry e : LiveChatMod.chat().history().snapshot()) {
-            List<OrderedText> l = textRenderer.wrapLines(e.text(), wrap);
+            List<FormattedCharSequence> l = font.split(e.text(), wrap);
             lines.add(l);
             stamps.add(fmt.format(new Date(e.time())));
             total += l.size() * 10 + 3;
@@ -72,42 +72,43 @@ public class HistoryScreen extends Screen {
     private int viewH() { return ph - 22 - 30; }
 
     /** Screen.render() memanggil ini lagi di super.render(); dikosongkan agar tidak menimpa isi layar. */
-    @Override
-    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) { }
+    public void extractBackground(GuiGraphicsExtractor ctx) { }
 
-    private void drawBg(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    private void drawBg(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, width, height, 0x90000000);
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        int mouseX = Gx.mouseX(ctx), mouseY = Gx.mouseY(ctx);
+        float delta = Gx.partial(ctx);
         drawBg(ctx, mouseX, mouseY, delta);
-        TextRenderer tr = textRenderer;
+        Font tr = font;
         ctx.fill(px, py, px + pw, py + ph, Theme.panel());
         ctx.fill(px, py, px + pw, py + 1, Theme.accent());
-        ctx.drawTextWithShadow(tr, Text.literal(T.t("Chat history")), px + 8, py + 7, 0xFFFFFFFF);
+        Gx.shadow(ctx, tr, Component.literal(T.t("Chat history")), px + 8, py + 7, 0xFFFFFFFF);
         String info = T.f("%s messages (max %s)", String.valueOf(lines.size()), String.valueOf(LiveChatMod.config().historyMax));
-        ctx.drawText(tr, info, px + pw - 8 - tr.getWidth(info), py + 7, 0xFF8A8F9C, false);
+        Gx.text(ctx, tr, info, px + pw - 8 - tr.width(info), py + 7, 0xFF8A8F9C, false);
 
         int top = viewTop(), bottom = top + viewH();
         ctx.enableScissor(px + 4, top, px + pw - 4, bottom);
         int y = top - (int) scroll;
         for (int i = 0; i < lines.size(); i++) {
-            List<OrderedText> l = lines.get(i);
+            List<FormattedCharSequence> l = lines.get(i);
             int h = l.size() * 10 + 3;
             if (y + h >= top && y <= bottom) {
-                ctx.drawText(tr, stamps.get(i), px + 8, y + 1, 0xFF6A6F7C, false);
+                Gx.text(ctx, tr, stamps.get(i), px + 8, y + 1, 0xFF6A6F7C, false);
                 int ly = y + 1;
-                for (OrderedText o : l) {
-                    ctx.drawText(tr, o, px + 8 + 50, ly, 0xFFFFFFFF, true);
+                for (FormattedCharSequence o : l) {
+                    Gx.text(ctx, tr, o, px + 8 + 50, ly, 0xFFFFFFFF, true);
                     ly += 10;
                 }
             }
             y += h;
         }
-        if (lines.isEmpty()) ctx.drawText(tr, T.t("No messages yet."), px + 8, top + 4, 0xFF888888, false);
+        if (lines.isEmpty()) Gx.text(ctx, tr, T.t("No messages yet."), px + 8, top + 4, 0xFF888888, false);
         ctx.disableScissor();
-        super.render(ctx, mouseX, mouseY, delta);
+        super.extractRenderState(ctx);
     }
 
     @Override

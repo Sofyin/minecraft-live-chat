@@ -1,9 +1,8 @@
 package livechat;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.resources.Identifier;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -179,9 +178,9 @@ public class MediaShare {
         }
         List<Identifier> f = p.frames;
         if (f.isEmpty()) return;
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
-            for (Identifier id : f) mc.getTextureManager().destroyTexture(id);
+            for (Identifier id : f) mc.getTextureManager().release(id);
         });
         p.frames = List.of();
     }
@@ -298,14 +297,14 @@ public class MediaShare {
             }
             int w = imgs.get(0).getWidth(), h = imgs.get(0).getHeight();
             int id = SEQ.incrementAndGet();
-            MinecraftClient mc = MinecraftClient.getInstance();
+            Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> {
                 try {
                     List<Identifier> ids = new ArrayList<>();
                     for (int i = 0; i < pngs.size(); i++) {
                         NativeImage ni = NativeImage.read(new ByteArrayInputStream(pngs.get(i)));
-                        Identifier tex = Identifier.of("livechat", "media_" + id + "_" + i);
-                        mc.getTextureManager().registerTexture(tex, new NativeImageBackedTexture(ni));
+                        Identifier tex = Identifier.fromNamespaceAndPath("livechat", "media_" + id + "_" + i);
+                        mc.getTextureManager().register(tex, Gx.texture(ni));
                         ids.add(tex);
                     }
                     p.imgW = w;

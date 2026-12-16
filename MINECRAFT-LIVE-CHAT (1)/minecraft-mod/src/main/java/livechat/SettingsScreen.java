@@ -1,19 +1,21 @@
 package livechat;
 
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.client.gui.widget.SliderWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.particle.ParticleEffect;
-import net.minecraft.particle.ParticleType;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -74,8 +76,8 @@ public class SettingsScreen extends Screen {
     private int sideScroll = 0;
     private int sideW = 124;
     private int contentX, contentW, viewTop, viewBottom, contentH;
-    private ClickableWidget dragging;
-    private TextFieldWidget focusedField;
+    private AbstractWidget dragging;
+    private EditBox focusedField;
     private boolean rebuild = false;
 
     public SettingsScreen() {
@@ -84,17 +86,17 @@ public class SettingsScreen extends Screen {
 
     /** parent = layar yang membuka pengaturan (mis. daftar Mod Menu); ditampilkan lagi saat ditutup. */
     public SettingsScreen(Screen parent) {
-        super(Text.literal("Live Chat Bridge"));
+        super(Component.literal("Live Chat Bridge"));
         this.parent = parent;
     }
 
     @Override
-    public void close() {
-        if (client != null) client.setScreen(parent);
+    public void onClose() {
+        if (minecraft != null) minecraft.gui.setScreen(parent);
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
@@ -117,18 +119,18 @@ public class SettingsScreen extends Screen {
         focusedField = null;
         buildRows();
 
-        addDrawableChild(ButtonWidget.builder(Text.literal(T.name(cfg.language)), b -> cycleLanguage())
-                .dimensions(width - 10 - 100, 8, 100, 18).build());
+        addRenderableWidget(Button.builder(Component.literal(T.name(cfg.language)), b -> cycleLanguage())
+                .bounds(width - 10 - 100, 8, 100, 18).build());
 
         // baris bawah: simulasi + selesai
         int by = height - 24;
-        addDrawableChild(ButtonWidget.builder(Text.literal(T.t("Done")), b -> close())
-                .dimensions(width - 10 - 56, by, 56, 18).build());
+        addRenderableWidget(Button.builder(Component.literal(T.t("Done")), b -> onClose())
+                .bounds(width - 10 - 56, by, 56, 18).build());
         String simLabel = T.t("Open simulation (full screen)");
-        addDrawableChild(ButtonWidget.builder(Text.literal(simLabel), b -> {
+        addRenderableWidget(Button.builder(Component.literal(simLabel), b -> {
             lastScroll = scroll;
-            client.setScreen(new SimulationScreen(this));
-        }).dimensions(contentX, by, Math.min(contentW - 70, textRenderer.getWidth(simLabel) + 20), 18).build());
+            minecraft.gui.setScreen(new SimulationScreen(this));
+        }).bounds(contentX, by, Math.min(contentW - 70, font.width(simLabel) + 20), 18).build());
     }
 
     private void cycleLanguage() {
@@ -192,7 +194,7 @@ public class SettingsScreen extends Screen {
                 header("Chat history");
                 slider("History size (messages)", 0, 1000, "", () -> cfg.historyMax, v -> cfg.historyMax = v, false);
                 info("Messages that already faded from the screen are kept here. Older ones beyond this number are deleted. 0 = off. Open with key H or /livechat history.");
-                button("", "Open chat history", () -> client.setScreen(new HistoryScreen(this)));
+                button("", "Open chat history", () -> minecraft.gui.setScreen(new HistoryScreen(this)));
                 header("Urgent alert");
                 toggle("Title on Urgent", () -> cfg.urgentTitle, v -> cfg.urgentTitle = v);
                 slider("Title duration", 1, 8, " s", () -> cfg.urgentTitleSeconds, v -> cfg.urgentTitleSeconds = v, false);
@@ -443,7 +445,7 @@ public class SettingsScreen extends Screen {
                 header("Behavior");
                 toggle("Show note", () -> cfg.noteOn, v -> cfg.noteOn = v);
                 text("Title (empty = none)", () -> cfg.noteTitle, v -> cfg.noteTitle = v, 24);
-                text("Text", () -> cfg.noteText, v -> cfg.noteText = v, 240);
+                text("Component", () -> cfg.noteText, v -> cfg.noteText = v, 240);
                 info("Write anything. Use | to start a new line.");
                 slider("Width", 80, 320, "", () -> cfg.noteWidth, v -> cfg.noteWidth = v, false);
                 color("Color", () -> cfg.noteColor, v -> cfg.noteColor = v);
@@ -473,7 +475,7 @@ public class SettingsScreen extends Screen {
 
     private void applySources() {
         boolean ok = LiveChatMod.pushConfig();
-        LiveChatMod.chat().notifyLocal(Text.literal(cfg.prefix + " " + (ok
+        LiveChatMod.chat().notifyLocal(Component.literal(cfg.prefix + " " + (ok
                 ? T.t("Source settings sent to the bridge.")
                 : T.t("Bridge is not connected yet; settings are sent automatically once it connects."))));
     }
@@ -510,7 +512,7 @@ public class SettingsScreen extends Screen {
     private static List<String> gameSounds() {
         if (gameSounds == null) {
             List<String> l = new ArrayList<>();
-            for (Identifier id : Registries.SOUND_EVENT.getIds()) l.add(id.toString());
+            for (Identifier id : BuiltInRegistries.SOUND_EVENT.keySet()) l.add(id.toString());
             Collections.sort(l);
             gameSounds = l;
         }
@@ -525,9 +527,9 @@ public class SettingsScreen extends Screen {
 
     private static List<String> particleList() {
         List<String> l = new ArrayList<>();
-        for (Identifier id : Registries.PARTICLE_TYPE.getIds()) {
-            ParticleType<?> t = Registries.PARTICLE_TYPE.get(id);
-            if (t instanceof ParticleEffect) l.add(id.getNamespace().equals("minecraft") ? id.getPath() : id.toString());
+        for (Identifier id : BuiltInRegistries.PARTICLE_TYPE.keySet()) {
+            ParticleType<?> t = BuiltInRegistries.PARTICLE_TYPE.getValue(id);
+            if (t instanceof ParticleOptions) l.add(id.getNamespace().equals("minecraft") ? id.getPath() : id.toString());
         }
         Collections.sort(l);
         l.add(0, "none");
@@ -546,7 +548,7 @@ public class SettingsScreen extends Screen {
 
     private void openSoundPicker(String label, ConfigManager.SoundCfg sc) {
         lastScroll = scroll;
-        client.setScreen(new PickerScreen(this, T.t(label),
+        minecraft.gui.setScreen(new PickerScreen(this, T.t(label),
                 List.of(new PickerScreen.Tab("Game sounds", SettingsScreen::gameSounds, false),
                         new PickerScreen.Tab("My files", SettingsScreen::fileSounds, true)),
                 sc.source, v -> sc.source = v,
@@ -556,11 +558,11 @@ public class SettingsScreen extends Screen {
 
     private void openParticlePicker(String label, ConfigManager.FxCfg fc, boolean main) {
         lastScroll = scroll;
-        client.setScreen(new PickerScreen(this, T.t(label),
+        minecraft.gui.setScreen(new PickerScreen(this, T.t(label),
                 List.of(new PickerScreen.Tab("Particles", SettingsScreen::particleList, false)),
                 main ? fc.main : fc.burst,
                 v -> { if (main) fc.main = v; else fc.burst = v; },
-                v -> LiveChatMod.chat().effects().play(client, main
+                v -> LiveChatMod.chat().effects().play(minecraft, main
                         ? ConfigManager.FxCfg.of(v, 3, 20, "none", 0, 0.3)
                         : ConfigManager.FxCfg.of("none", 0, 0, v, 30, 0.4)),
                 SettingsScreen::particleLabel));
@@ -570,11 +572,11 @@ public class SettingsScreen extends Screen {
     private abstract class Row {
         int y;
         int h = 22;
-        final List<ClickableWidget> ws = new ArrayList<>();
+        final List<AbstractWidget> ws = new ArrayList<>();
 
         void layout(int x, int w) { }
 
-        void draw(DrawContext ctx, int x, int w, int mx, int my) { }
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) { }
 
         boolean click(int x, int w, double mx, double my) { return false; }
 
@@ -582,8 +584,8 @@ public class SettingsScreen extends Screen {
             return mx >= x && mx < x + w && my >= y && my < y + h && my >= viewTop && my < viewBottom;
         }
 
-        void label(DrawContext ctx, String s, int x) {
-            ctx.drawText(textRenderer, T.t(s), x + 6, y + (h - 8) / 2, 0xFFE0E0E0, false);
+        void label(GuiGraphicsExtractor ctx, String s, int x) {
+            Gx.text(ctx, font, T.t(s), x + 6, y + (h - 8) / 2, 0xFFE0E0E0, false);
         }
     }
 
@@ -593,25 +595,25 @@ public class SettingsScreen extends Screen {
         HeaderRow(String text) { this.text = text; h = 26; }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
-            ctx.drawText(textRenderer, T.t(text).toUpperCase(), x + 2, y + 12, Theme.accent(), true);
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
+            Gx.text(ctx, font, T.t(text).toUpperCase(), x + 2, y + 12, Theme.accent(), true);
             ctx.fill(x, y + 23, x + w, y + 24, Theme.accentFaint());
         }
     }
 
     private class InfoRow extends Row {
-        final List<OrderedText> lines;
+        final List<FormattedCharSequence> lines;
 
         InfoRow(String text) {
-            lines = textRenderer.wrapLines(Text.literal(T.t(text)), Math.max(60, contentW - 24));
+            lines = font.split(Component.literal(T.t(text)), Math.max(60, contentW - 24));
             h = lines.size() * 10 + 8;
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             int ly = y + 4;
-            for (OrderedText l : lines) {
-                ctx.drawText(textRenderer, l, x + 6, ly, 0xFF8A8F9C, false);
+            for (FormattedCharSequence l : lines) {
+                Gx.text(ctx, font, l, x + 6, ly, 0xFF8A8F9C, false);
                 ly += 10;
             }
         }
@@ -623,8 +625,8 @@ public class SettingsScreen extends Screen {
         LiveRow(Supplier<String> s) { this.s = s; h = 14; }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
-            ctx.drawText(textRenderer, textRenderer.trimToWidth(s.get(), w - 12), x + 6, y + 3, 0xFFB8BCC8, false);
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
+            Gx.text(ctx, font, font.plainSubstrByWidth(s.get(), w - 12), x + 6, y + 3, 0xFFB8BCC8, false);
         }
     }
 
@@ -632,10 +634,10 @@ public class SettingsScreen extends Screen {
         CaptionRow() { h = 14; }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             int r = x + w - 10;
-            ctx.drawText(textRenderer, T.t("Stream"), r - 24 - FX_W * 2 - 4 + 4, y + 3, 0xFF8A8F9C, false);
-            ctx.drawText(textRenderer, T.t("Burst"), r - 24 - FX_W + 4, y + 3, 0xFF8A8F9C, false);
+            Gx.text(ctx, font, T.t("Stream"), r - 24 - FX_W * 2 - 4 + 4, y + 3, 0xFF8A8F9C, false);
+            Gx.text(ctx, font, T.t("Burst"), r - 24 - FX_W + 4, y + 3, 0xFF8A8F9C, false);
         }
     }
 
@@ -651,7 +653,7 @@ public class SettingsScreen extends Screen {
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             if (hover(x, w, mx, my)) ctx.fill(x, y, x + w, y + h, 0x18FFFFFF);
             label(ctx, label, x);
             boolean on = get.getAsBoolean();
@@ -673,7 +675,7 @@ public class SettingsScreen extends Screen {
     private class SliderRow extends Row {
         final String label;
         final IntSlider slider;
-        final ButtonWidget minus, plus;
+        final Button minus, plus;
         final boolean fine;
 
         SliderRow(String label, int min, int max, String unit, int cur, IntConsumer set, boolean fine) {
@@ -682,10 +684,10 @@ public class SettingsScreen extends Screen {
             slider = new IntSlider(min, max, cur, unit, set);
             ws.add(slider);
             if (fine) {
-                minus = ButtonWidget.builder(Text.literal("-"), b -> slider.setInt(slider.val() - 1))
-                        .dimensions(0, 0, 18, 18).build();
-                plus = ButtonWidget.builder(Text.literal("+"), b -> slider.setInt(slider.val() + 1))
-                        .dimensions(0, 0, 18, 18).build();
+                minus = Button.builder(Component.literal("-"), b -> slider.setInt(slider.val() - 1))
+                        .bounds(0, 0, 18, 18).build();
+                plus = Button.builder(Component.literal("+"), b -> slider.setInt(slider.val() + 1))
+                        .bounds(0, 0, 18, 18).build();
                 ws.add(minus);
                 ws.add(plus);
             } else {
@@ -713,7 +715,7 @@ public class SettingsScreen extends Screen {
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             if (hover(x, w, mx, my)) ctx.fill(x, y, x + w, y + h, 0x18FFFFFF);
             label(ctx, label, x);
         }
@@ -721,17 +723,17 @@ public class SettingsScreen extends Screen {
 
     private class ChoiceRow extends Row {
         final String label;
-        final ButtonWidget btn;
+        final Button btn;
 
         ChoiceRow(String label, String[] values, Supplier<String> get, Consumer<String> set,
                   Function<String, String> disp) {
             this.label = label;
-            btn = ButtonWidget.builder(Text.literal(disp.apply(get.get())), b -> {
+            btn = Button.builder(Component.literal(disp.apply(get.get())), b -> {
                 int idx = 0;
                 for (int i = 0; i < values.length; i++) if (values[i].equalsIgnoreCase(get.get())) idx = i;
                 set.accept(values[(idx + 1) % values.length]);
-                b.setMessage(Text.literal(disp.apply(get.get())));
-            }).dimensions(0, 0, 150, 18).build();
+                b.setMessage(Component.literal(disp.apply(get.get())));
+            }).bounds(0, 0, 150, 18).build();
             ws.add(btn);
         }
 
@@ -743,7 +745,7 @@ public class SettingsScreen extends Screen {
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             if (hover(x, w, mx, my)) ctx.fill(x, y, x + w, y + h, 0x18FFFFFF);
             label(ctx, label, x);
         }
@@ -751,14 +753,14 @@ public class SettingsScreen extends Screen {
 
     private class TextRow extends Row {
         final String label;
-        final TextFieldWidget field;
+        final EditBox field;
 
         TextRow(String label, Supplier<String> get, Consumer<String> set, int maxLen) {
             this.label = label;
-            field = new TextFieldWidget(textRenderer, 0, 0, 150, 18, Text.literal(label));
+            field = new EditBox(font, 0, 0, 150, 18, Component.literal(label));
             field.setMaxLength(maxLen);
             field.setText(get.get());
-            field.setChangedListener(set);
+            field.setResponder(set);
             ws.add(field);
         }
 
@@ -770,7 +772,7 @@ public class SettingsScreen extends Screen {
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             if (hover(x, w, mx, my)) ctx.fill(x, y, x + w, y + h, 0x18FFFFFF);
             label(ctx, label, x);
         }
@@ -780,16 +782,16 @@ public class SettingsScreen extends Screen {
         final String label;
         final Supplier<String> get;
         final Consumer<String> set;
-        final TextFieldWidget field;
+        final EditBox field;
 
         ColorRow(String label, Supplier<String> get, Consumer<String> set) {
             this.label = label;
             this.get = get;
             this.set = set;
-            field = new TextFieldWidget(textRenderer, 0, 0, 66, 18, Text.literal(label));
+            field = new EditBox(font, 0, 0, 66, 18, Component.literal(label));
             field.setMaxLength(7);
             field.setText(ConfigManager.hex(ConfigManager.rgb(get.get(), 0xFFFFFF)));
-            field.setChangedListener(s -> {
+            field.setResponder(s -> {
                 Integer v = ConfigManager.parseHex(s);
                 if (v != null) set.accept(ConfigManager.hex(v));
             });
@@ -805,7 +807,7 @@ public class SettingsScreen extends Screen {
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             if (hover(x, w, mx, my)) ctx.fill(x, y, x + w, y + h, 0x18FFFFFF);
             label(ctx, label, x);
             int sx = swatchX(x, w);
@@ -829,16 +831,16 @@ public class SettingsScreen extends Screen {
     private class SoundRow extends Row {
         final String label;
         final ConfigManager.SoundCfg sc;
-        final ButtonWidget pick, play;
+        final Button pick, play;
         final IntSlider vol;
 
         SoundRow(String label, ConfigManager.SoundCfg sc) {
             this.label = label;
             this.sc = sc;
-            pick = ButtonWidget.builder(Text.literal(soundLabel(sc.source)), b -> openSoundPicker(label, sc))
-                    .dimensions(0, 0, 130, 18).build();
-            play = ButtonWidget.builder(Text.literal("▶"), b -> LiveChatMod.chat().sounds().play(sc))
-                    .dimensions(0, 0, 20, 18).build();
+            pick = Button.builder(Component.literal(soundLabel(sc.source)), b -> openSoundPicker(label, sc))
+                    .bounds(0, 0, 130, 18).build();
+            play = Button.builder(Component.literal("▶"), b -> LiveChatMod.chat().sounds().play(sc))
+                    .bounds(0, 0, 20, 18).build();
             vol = new IntSlider(0, 100, sc.volume, "%", v -> sc.volume = v);
             ws.add(pick);
             ws.add(play);
@@ -857,11 +859,11 @@ public class SettingsScreen extends Screen {
             pick.setWidth(pw);
             pick.setX(r - 58 - 24 - 4 - pw);
             pick.setY(y + 2);
-            pick.setMessage(Text.literal(textRenderer.trimToWidth(soundLabel(sc.source), pw - 8)));
+            pick.setMessage(Component.literal(font.plainSubstrByWidth(soundLabel(sc.source), pw - 8)));
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             if (hover(x, w, mx, my)) ctx.fill(x, y, x + w, y + h, 0x18FFFFFF);
             label(ctx, label, x);
         }
@@ -872,17 +874,17 @@ public class SettingsScreen extends Screen {
     private class FxRow extends Row {
         final String label;
         final ConfigManager.FxCfg fc;
-        final ButtonWidget main, burst, play;
+        final Button main, burst, play;
 
         FxRow(String label, ConfigManager.FxCfg fc) {
             this.label = label;
             this.fc = fc;
-            main = ButtonWidget.builder(Text.literal(particleLabel(fc.main)), b -> openParticlePicker(label, fc, true))
-                    .dimensions(0, 0, FX_W, 18).build();
-            burst = ButtonWidget.builder(Text.literal(particleLabel(fc.burst)), b -> openParticlePicker(label, fc, false))
-                    .dimensions(0, 0, FX_W, 18).build();
-            play = ButtonWidget.builder(Text.literal("▶"), b -> LiveChatMod.chat().effects().play(client, fc))
-                    .dimensions(0, 0, 20, 18).build();
+            main = Button.builder(Component.literal(particleLabel(fc.main)), b -> openParticlePicker(label, fc, true))
+                    .bounds(0, 0, FX_W, 18).build();
+            burst = Button.builder(Component.literal(particleLabel(fc.burst)), b -> openParticlePicker(label, fc, false))
+                    .bounds(0, 0, FX_W, 18).build();
+            play = Button.builder(Component.literal("▶"), b -> LiveChatMod.chat().effects().play(minecraft, fc))
+                    .bounds(0, 0, 20, 18).build();
             ws.add(main);
             ws.add(burst);
             ws.add(play);
@@ -894,11 +896,11 @@ public class SettingsScreen extends Screen {
             play.setX(r - 20);
             burst.setX(r - 24 - FX_W);
             main.setX(r - 24 - FX_W * 2 - 4);
-            for (ClickableWidget c : ws) c.setY(y + 2);
+            for (AbstractWidget c : ws) c.setY(y + 2);
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             if (hover(x, w, mx, my)) ctx.fill(x, y, x + w, y + h, 0x18FFFFFF);
             label(ctx, label, x);
         }
@@ -907,23 +909,23 @@ public class SettingsScreen extends Screen {
     /** Satu kolom link donasi + tombol hapus. */
     private class UrlRow extends Row {
         final int idx;
-        final TextFieldWidget field;
-        final ButtonWidget remove;
+        final EditBox field;
+        final Button remove;
 
         UrlRow(int idx) {
             this.idx = idx;
-            field = new TextFieldWidget(textRenderer, 0, 0, 150, 18, Text.literal("url"));
+            field = new EditBox(font, 0, 0, 150, 18, Component.literal("url"));
             field.setMaxLength(300);
             field.setText(cfg.donationUrls.get(idx));
-            field.setPlaceholder(Text.literal("https://saweria.co/..."));
-            field.setChangedListener(v -> {
+            field.setHint(Component.literal("https://saweria.co/..."));
+            field.setResponder(v -> {
                 if (idx < cfg.donationUrls.size()) cfg.donationUrls.set(idx, v);
             });
-            remove = ButtonWidget.builder(Text.literal("-"), b -> {
+            remove = Button.builder(Component.literal("-"), b -> {
                 if (cfg.donationUrls.size() > 1) cfg.donationUrls.remove(idx);
                 else cfg.donationUrls.set(0, "");
                 rebuild = true;
-            }).dimensions(0, 0, 18, 18).build();
+            }).bounds(0, 0, 18, 18).build();
             ws.add(field);
             ws.add(remove);
         }
@@ -939,7 +941,7 @@ public class SettingsScreen extends Screen {
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             if (hover(x, w, mx, my)) ctx.fill(x, y, x + w, y + h, 0x18FFFFFF);
             label(ctx, T.t("Donation link") + " " + (idx + 1), x);
         }
@@ -948,18 +950,18 @@ public class SettingsScreen extends Screen {
     /** Impor / reset logo satu platform. */
     private class LogoRow extends Row {
         final String platform;
-        final ButtonWidget imp, reset;
+        final Button imp, reset;
 
         LogoRow(String platform) {
             this.platform = platform;
-            imp = ButtonWidget.builder(Text.literal(T.t("Import")), b -> {
+            imp = Button.builder(Component.literal(T.t("Import")), b -> {
                 lastScroll = scroll;
-                client.setScreen(new ImportScreen(SettingsScreen.this, T.t("Import logo") + ": " + Platforms.displayName(platform),
+                minecraft.gui.setScreen(new ImportScreen(SettingsScreen.this, T.t("Import logo") + ": " + Platforms.displayName(platform),
                         T.t("PNG, JPG or GIF image"), f -> IconManager.importLogo(platform, f)));
-            }).dimensions(0, 0, 70, 18).build();
-            reset = ButtonWidget.builder(Text.literal(T.t("Reset")), b -> {
+            }).bounds(0, 0, 70, 18).build();
+            reset = Button.builder(Component.literal(T.t("Reset")), b -> {
                 try { IconManager.removeLogo(platform); } catch (Exception ignored) { }
-            }).dimensions(0, 0, 50, 18).build();
+            }).bounds(0, 0, 50, 18).build();
             ws.add(imp);
             ws.add(reset);
         }
@@ -974,22 +976,22 @@ public class SettingsScreen extends Screen {
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             if (hover(x, w, mx, my)) ctx.fill(x, y, x + w, y + h, 0x18FFFFFF);
             label(ctx, T.t("Logo") + ": " + Platforms.displayName(platform), x);
             if (IconManager.hasCustom(platform)) {
-                ctx.drawText(textRenderer, "✔", imp.getX() - 12, y + 7, 0xFF66DD88, false);
+                Gx.text(ctx, font, "✔", imp.getX() - 12, y + 7, 0xFF66DD88, false);
             }
         }
     }
 
     private class ButtonRow extends Row {
         final String label;
-        final ButtonWidget btn;
+        final Button btn;
 
         ButtonRow(String label, String text, Runnable action) {
             this.label = label;
-            btn = ButtonWidget.builder(Text.literal(T.t(text)), b -> action.run()).dimensions(0, 0, 170, 18).build();
+            btn = Button.builder(Component.literal(T.t(text)), b -> action.run()).bounds(0, 0, 170, 18).build();
             ws.add(btn);
         }
 
@@ -1001,19 +1003,19 @@ public class SettingsScreen extends Screen {
         }
 
         @Override
-        void draw(DrawContext ctx, int x, int w, int mx, int my) {
+        void draw(GuiGraphicsExtractor ctx, int x, int w, int mx, int my) {
             if (!label.isEmpty()) label(ctx, label, x);
         }
     }
 
-    private static class IntSlider extends SliderWidget {
+    private static class IntSlider extends AbstractSliderButton {
         private final int min;
         private final int max;
         private final String unit;
         private final IntConsumer set;
 
         IntSlider(int min, int max, int cur, String unit, IntConsumer set) {
-            super(0, 0, 100, 18, Text.empty(), (Math.max(min, Math.min(max, cur)) - min) / (double) (max - min));
+            super(0, 0, 100, 18, Component.empty(), (Math.max(min, Math.min(max, cur)) - min) / (double) (max - min));
             this.min = min;
             this.max = max;
             this.unit = unit;
@@ -1035,7 +1037,7 @@ public class SettingsScreen extends Screen {
         @Override
         protected void updateMessage() {
             if (unit == null) return; // dipanggil dari super() sebelum field terisi
-            setMessage(Text.literal(val() + unit));
+            setMessage(Component.literal(val() + unit));
         }
 
         @Override
@@ -1063,7 +1065,7 @@ public class SettingsScreen extends Screen {
         return new int[]{r[0] + r[2] + 18, r[1] + 14};
     }
 
-    private void drawPreview(DrawContext ctx) {
+    private void drawPreview(GuiGraphicsExtractor ctx) {
         int[] r = previewRect();
         int x = r[0], y = r[1], w = r[2], h = r[3];
         ctx.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFF555B6B);
@@ -1075,23 +1077,23 @@ public class SettingsScreen extends Screen {
         float k = w / (float) width;
         long now = System.currentTimeMillis();
         ctx.enableScissor(x, y, x + w, y + h);
-        MatrixStack m = ctx.getMatrices();
+        Gx.Mat m = Gx.mat(ctx);
         m.push();
         m.translate(x, y, 0);
         m.scale(k, k, 1f);
         ChatManager chat = LiveChatMod.chat();
         switch (cat) {
-            case "w_cards" -> chat.hud().previewCards(ctx, textRenderer, width, height, now);
-            case "w_banner" -> chat.hud().previewBanner(ctx, textRenderer, width, height, now);
-            case "w_nowplaying" -> chat.widgets().previewNowPlaying(ctx, textRenderer, width, height, now);
-            case "w_topgifter" -> chat.widgets().previewTopGifters(ctx, textRenderer, width, height, now);
-            case "w_goals" -> chat.widgets().previewGoals(ctx, textRenderer, width, height, now);
-            case "w_donation" -> chat.widgets().previewDonation(ctx, textRenderer, width, height, now);
-            case "w_media" -> chat.widgets().previewMedia(ctx, textRenderer, width, height, now);
-            case "w_note" -> chat.widgets().previewNote(ctx, textRenderer, width, height, now);
-            case "w_web0" -> chat.widgets().previewWeb(ctx, textRenderer, width, height, now, 0);
-            case "w_web1" -> chat.widgets().previewWeb(ctx, textRenderer, width, height, now, 1);
-            case "w_web2" -> chat.widgets().previewWeb(ctx, textRenderer, width, height, now, 2);
+            case "w_cards" -> chat.hud().previewCards(ctx, font, width, height, now);
+            case "w_banner" -> chat.hud().previewBanner(ctx, font, width, height, now);
+            case "w_nowplaying" -> chat.widgets().previewNowPlaying(ctx, font, width, height, now);
+            case "w_topgifter" -> chat.widgets().previewTopGifters(ctx, font, width, height, now);
+            case "w_goals" -> chat.widgets().previewGoals(ctx, font, width, height, now);
+            case "w_donation" -> chat.widgets().previewDonation(ctx, font, width, height, now);
+            case "w_media" -> chat.widgets().previewMedia(ctx, font, width, height, now);
+            case "w_note" -> chat.widgets().previewNote(ctx, font, width, height, now);
+            case "w_web0" -> chat.widgets().previewWeb(ctx, font, width, height, now, 0);
+            case "w_web1" -> chat.widgets().previewWeb(ctx, font, width, height, now, 1);
+            case "w_web2" -> chat.widgets().previewWeb(ctx, font, width, height, now, 2);
             default -> { }
         }
         m.pop();
@@ -1108,7 +1110,7 @@ public class SettingsScreen extends Screen {
 
         // pemilih anchor 3x3
         int[] g = gridOrigin();
-        ctx.drawText(textRenderer, T.t("Anchor"), g[0], g[1] - 12, 0xFFE0E0E0, false);
+        Gx.text(ctx, font, T.t("Anchor"), g[0], g[1] - 12, 0xFFE0E0E0, false);
         if (t != null) {
             for (int i = 0; i < 9; i++) {
                 int gx = g[0] + (i % 3) * 20, gy = g[1] + (i / 3) * 20;
@@ -1122,13 +1124,11 @@ public class SettingsScreen extends Screen {
 
     // ================= gambar =================
     /** Screen.render() memanggil ini lagi di super.render(); dikosongkan agar tidak menimpa isi layar. */
-    @Override
-    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) { }
+    public void extractBackground(GuiGraphicsExtractor ctx) { }
 
-    private void drawBg(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    private void drawBg(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         // di dalam dunia: gelapkan sedikit agar tetap terlihat; di menu utama pakai latar bawaan
-        if (client != null && client.world == null) super.renderBackground(ctx, mouseX, mouseY, delta);
-        else ctx.fill(0, 0, width, height, 0xB0000000);
+        ctx.fill(0, 0, width, height, minecraft != null && minecraft.level == null ? 0xFF101018 : 0xB0000000);
         ctx.fill(sideW, 0, width, height, Theme.bg());
     }
 
@@ -1148,7 +1148,9 @@ public class SettingsScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        int mouseX = Gx.mouseX(ctx), mouseY = Gx.mouseY(ctx);
+        float delta = Gx.partial(ctx);
         if (rebuild) {
             rebuild = false;
             lastScroll = scroll;
@@ -1156,21 +1158,21 @@ public class SettingsScreen extends Screen {
         }
         drawBg(ctx, mouseX, mouseY, delta);
         layoutRows();
-        TextRenderer tr = textRenderer;
+        Font tr = font;
 
         // sidebar
         ctx.fill(0, 0, sideW, height, Theme.sidebar());
         ctx.fill(sideW, 0, sideW + 1, height, Theme.line());
-        ctx.drawTextWithShadow(tr, Text.literal("Live Chat"), 10, 10, 0xFFFFFFFF);
-        ctx.drawText(tr, "Bridge", 10, 21, 0xFF8A8F9C, false);
+        Gx.shadow(ctx, tr, Component.literal("Live Chat"), 10, 10, 0xFFFFFFFF);
+        Gx.text(ctx, tr, "Bridge", 10, 21, 0xFF8A8F9C, false);
         int stateColor = "CONNECTED".equals(String.valueOf(LiveChatMod.ws().getState())) ? 0xFF55DD77 : 0xFFDD5555;
-        ctx.fill(10 + tr.getWidth("Bridge") + 5, 23, 10 + tr.getWidth("Bridge") + 10, 28, stateColor);
+        ctx.fill(10 + tr.width("Bridge") + 5, 23, 10 + tr.width("Bridge") + 10, 28, stateColor);
 
         ctx.enableScissor(0, 34, sideW, height);
         int sy = 38 - sideScroll;
         for (Side s : SIDE) {
             if (s.header()) {
-                ctx.drawText(tr, T.t(s.label()), 10, sy + 6, 0xFF6A6F7C, false);
+                Gx.text(ctx, tr, T.t(s.label()), 10, sy + 6, 0xFF6A6F7C, false);
                 sy += 18;
                 continue;
             }
@@ -1182,13 +1184,13 @@ public class SettingsScreen extends Screen {
             } else if (hover) {
                 ctx.fill(0, sy, sideW, sy + 20, Theme.hover());
             }
-            ctx.drawText(tr, T.t(s.label()), 12, sy + 6, active ? 0xFFFFFFFF : 0xFFB0B5C2, false);
+            Gx.text(ctx, tr, T.t(s.label()), 12, sy + 6, active ? 0xFFFFFFFF : 0xFFB0B5C2, false);
             sy += 20;
         }
         ctx.disableScissor();
 
         // judul halaman
-        ctx.drawTextWithShadow(tr, Text.literal(T.t(catLabel(cat))), contentX, 12, 0xFFFFFFFF);
+        Gx.shadow(ctx, tr, Component.literal(T.t(catLabel(cat))), contentX, 12, 0xFFFFFFFF);
         if (isWidgetPage()) drawPreview(ctx);
 
         // daftar baris (dipotong ke area tampil)
@@ -1196,7 +1198,7 @@ public class SettingsScreen extends Screen {
         for (Row r : rows) {
             if (r.y + r.h < viewTop || r.y > viewBottom) continue;
             r.draw(ctx, contentX, contentW - 8, mouseX, mouseY);
-            for (ClickableWidget w : r.ws) w.render(ctx, mouseX, mouseY, delta);
+            for (AbstractWidget w : r.ws) Gx.widget(ctx, w);
         }
         ctx.disableScissor();
 
@@ -1210,7 +1212,7 @@ public class SettingsScreen extends Screen {
             ctx.fill(contentX + contentW - 4, barY, contentX + contentW - 1, barY + barH, Theme.accent());
         }
 
-        super.render(ctx, mouseX, mouseY, delta); // tombol bahasa, uji, selesai
+        super.extractRenderState(ctx); // tombol bahasa, uji, selesai
     }
 
     private String catLabel(String id) {
@@ -1224,8 +1226,10 @@ public class SettingsScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) return true; // tombol bahasa, uji, selesai
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x(), my = event.y();
+        int button = event.button();
+        if (super.mouseClicked(event, doubleClick)) return true; // tombol bahasa, uji, selesai
 
         // sidebar
         if (mx < sideW && my >= 34) {
@@ -1243,7 +1247,7 @@ public class SettingsScreen extends Screen {
 
         // pemilih anchor
         ConfigManager.Transform t = currentTransform();
-        if (t != null && button == 0) {
+        if (t != null && Gx.left(button)) {
             int[] g = gridOrigin();
             for (int i = 0; i < 9; i++) {
                 int gx = g[0] + (i % 3) * 20, gy = g[1] + (i / 3) * 20;
@@ -1255,13 +1259,13 @@ public class SettingsScreen extends Screen {
         }
 
         // baris
-        ClickableWidget hit = null;
+        AbstractWidget hit = null;
         boolean handled = false;
         if (inView(mx, my)) {
             for (Row r : rows) {
                 if (r.y + r.h < viewTop || r.y > viewBottom) continue;
-                for (ClickableWidget w : r.ws) {
-                    if (w.mouseClicked(mx, my, button)) {
+                for (AbstractWidget w : r.ws) {
+                    if (w.mouseClicked(event, doubleClick)) {
                         hit = w;
                         handled = true;
                     }
@@ -1271,28 +1275,28 @@ public class SettingsScreen extends Screen {
         }
         // fokus kotak teks: hanya yang diklik
         for (Row r : rows) {
-            for (ClickableWidget w : r.ws) {
-                if (w instanceof TextFieldWidget tf) tf.setFocused(w == hit);
+            for (AbstractWidget w : r.ws) {
+                if (w instanceof EditBox tf) tf.setFocused(w == hit);
             }
         }
-        focusedField = hit instanceof TextFieldWidget tf ? tf : null;
-        dragging = hit instanceof SliderWidget ? hit : null;
+        focusedField = hit instanceof EditBox tf ? tf : null;
+        dragging = hit instanceof AbstractSliderButton ? hit : null;
         return handled;
     }
 
     @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (dragging != null && dragging.mouseDragged(mx, my, button, dx, dy)) return true;
-        return super.mouseDragged(mx, my, button, dx, dy);
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (dragging != null && dragging.mouseDragged(event, dx, dy)) return true;
+        return super.mouseDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(double mx, double my, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         if (dragging != null) {
-            dragging.mouseReleased(mx, my, button);
+            dragging.mouseReleased(event);
             dragging = null;
         }
-        return super.mouseReleased(mx, my, button);
+        return super.mouseReleased(event);
     }
 
     @Override
@@ -1311,21 +1315,22 @@ public class SettingsScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
         if (focusedField != null && focusedField.isFocused()) {
-            if (keyCode == 256) { // Esc: lepas fokus saja
+            if (keyCode == Gx.KEY_ESC) { // Esc: lepas fokus saja
                 focusedField.setFocused(false);
                 focusedField = null;
                 return true;
             }
-            if (focusedField.keyPressed(keyCode, scanCode, modifiers)) return true;
+            if (focusedField.keyPressed(event)) return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
-        if (focusedField != null && focusedField.isFocused() && focusedField.charTyped(chr, modifiers)) return true;
-        return super.charTyped(chr, modifiers);
+    public boolean charTyped(CharacterEvent event) {
+        if (focusedField != null && focusedField.isFocused() && focusedField.charTyped(event)) return true;
+        return super.charTyped(event);
     }
 }

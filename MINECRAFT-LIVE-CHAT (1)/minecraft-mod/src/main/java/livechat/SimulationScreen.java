@@ -1,9 +1,9 @@
 package livechat;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
 
 import java.util.Random;
 
@@ -35,16 +35,16 @@ public class SimulationScreen extends Screen {
     private String songTitle = SONGS[0];
 
     public SimulationScreen(Screen parent) {
-        super(Text.literal("Simulation"));
+        super(Component.literal("Simulation"));
         this.parent = parent;
     }
 
     @Override
-    public boolean shouldPause() { return false; }
+    public boolean isPauseScreen() { return false; }
 
     @Override
-    public void close() {
-        if (client != null) client.setScreen(parent);
+    public void onClose() {
+        if (minecraft != null) minecraft.gui.setScreen(parent);
     }
 
     @Override
@@ -62,7 +62,7 @@ public class SimulationScreen extends Screen {
         int bw = 0;
         int[] ws = new int[names.length];
         for (int i = 0; i < names.length; i++) {
-            ws[i] = textRenderer.getWidth(T.t(names[i])) + 10;
+            ws[i] = font.width(T.t(names[i])) + 10;
             bw += ws[i] + 3;
         }
         // jika terlalu lebar, bagi jadi dua baris
@@ -75,8 +75,8 @@ public class SimulationScreen extends Screen {
                 y -= 22;
             }
             Runnable r = acts[i];
-            addDrawableChild(ButtonWidget.builder(Text.literal(T.t(names[i])), b -> r.run())
-                    .dimensions(x, y, ws[i], 18).build());
+            addRenderableWidget(Button.builder(Component.literal(T.t(names[i])), b -> r.run())
+                    .bounds(x, y, ws[i], 18).build());
             x += ws[i] + 3;
         }
         int y2 = y - 22;
@@ -85,7 +85,7 @@ public class SimulationScreen extends Screen {
         int ew = 0;
         int[] es = new int[extra.length];
         for (int i = 0; i < extra.length; i++) {
-            es[i] = textRenderer.getWidth(extra[i]) + 14;
+            es[i] = font.width(extra[i]) + 14;
             ew += es[i] + 3;
         }
         int ex = Math.max(6, (width - ew) / 2);
@@ -94,8 +94,8 @@ public class SimulationScreen extends Screen {
                 () -> LiveChatMod.chat().resetSimulation(), this::close};
         for (int i = 0; i < extra.length; i++) {
             Runnable r = ea[i];
-            addDrawableChild(ButtonWidget.builder(Text.literal(extra[i]), b -> r.run())
-                    .dimensions(ex, y2, es[i], 18).build());
+            addRenderableWidget(Button.builder(Component.literal(extra[i]), b -> r.run())
+                    .bounds(ex, y2, es[i], 18).build());
             ex += es[i] + 3;
         }
     }
@@ -184,23 +184,24 @@ public class SimulationScreen extends Screen {
     }
 
     /** Screen.render() memanggil ini lagi di super.render(); dikosongkan agar tidak menimpa isi layar. */
-    @Override
-    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) { }
+    public void extractBackground(GuiGraphicsExtractor ctx) { }
 
-    private void drawBg(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    private void drawBg(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         if (dim) ctx.fill(0, 0, width, height, 0x50000000);
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        int mouseX = Gx.mouseX(ctx), mouseY = Gx.mouseY(ctx);
+        float delta = Gx.partial(ctx);
         drawBg(ctx, mouseX, mouseY, delta);
         // tanpa dunia (menu utama) HUD game tidak digambar, jadi gambar widget di sini
-        if (client != null && client.world == null) {
+        if (minecraft != null && minecraft.level == null) {
             LiveChatMod.chat().hud().render(ctx);
             LiveChatMod.chat().widgets().render(ctx);
         }
         String label = T.t("SIMULATION") + "  -  " + T.t("fake events, nothing is saved");
-        ctx.drawCenteredTextWithShadow(textRenderer, label, width / 2, 8, Theme.accent());
-        super.render(ctx, mouseX, mouseY, delta);
+        Gx.centered(ctx, font, label, width / 2, 8, Theme.accent());
+        super.extractRenderState(ctx);
     }
 }

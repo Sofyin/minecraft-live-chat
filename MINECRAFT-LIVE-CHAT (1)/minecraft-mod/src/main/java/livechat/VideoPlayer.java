@@ -1,9 +1,8 @@
 package livechat;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.resources.Identifier;
 
 import javax.imageio.ImageIO;
 import javax.sound.sampled.AudioInputStream;
@@ -337,12 +336,12 @@ public class VideoPlayer {
         if (latest == null) return;
         try {
             NativeImage ni = NativeImage.read(new ByteArrayInputStream(latest));
-            MinecraftClient mc = MinecraftClient.getInstance();
-            Identifier next = Identifier.of("livechat", "video_" + id + "_" + frameIndex);
-            mc.getTextureManager().registerTexture(next, new NativeImageBackedTexture(ni));
+            Minecraft mc = Minecraft.getInstance();
+            Identifier next = Identifier.fromNamespaceAndPath("livechat", "video_" + id + "_" + frameIndex);
+            mc.getTextureManager().register(next, Gx.texture(ni));
             Identifier old = texture;
             texture = next;
-            if (old != null) mc.getTextureManager().destroyTexture(old);
+            if (old != null) mc.getTextureManager().release(old);
         } catch (Exception e) {
             LiveChatMod.LOGGER.warn("Video frame failed: {}", e.toString());
         }
@@ -366,8 +365,8 @@ public class VideoPlayer {
         Identifier t = texture;
         texture = null;
         if (t != null) {
-            MinecraftClient mc = MinecraftClient.getInstance();
-            mc.execute(() -> mc.getTextureManager().destroyTexture(t));
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> mc.getTextureManager().release(t));
         }
         Path dir = tmp;
         if (dir != null) {

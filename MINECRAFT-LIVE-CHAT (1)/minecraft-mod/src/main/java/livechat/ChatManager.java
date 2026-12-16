@@ -2,9 +2,9 @@ package livechat;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,7 +52,7 @@ public class ChatManager {
     private volatile long simDonation = 0;
     private final TopGifters topGifters = new TopGifters();
     private final NowPlaying nowPlaying = new NowPlaying();
-    private final ConcurrentLinkedQueue<Text> systemLines = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<Component> systemLines = new ConcurrentLinkedQueue<>();
     private final Map<String, String> platformState = new ConcurrentHashMap<>();
     private final Map<String, String> platformDetail = new ConcurrentHashMap<>();
     private final AtomicLong pendingLikes = new AtomicLong();
@@ -89,7 +89,7 @@ public class ChatManager {
 
     /** Pesan sistem kuning di chat (mis. alasan video gagal). Aman dipanggil dari thread mana pun. */
     public void notice(String text) {
-        systemLines.add(Text.literal(cfg.prefix + " " + text).formatted(Formatting.YELLOW));
+        systemLines.add(Component.literal(cfg.prefix + " " + text).withStyle(ChatFormatting.YELLOW));
     }
 
     public synchronized void beginSimulation() {
@@ -208,10 +208,10 @@ public class ChatManager {
         boolean changed = !state.equals(prevState)
                 || (!"connected".equals(state) && !detail.equals(prevDetail));
         if (!changed) return;
-        Formatting c = "connected".equals(state) ? Formatting.GREEN
-                : "connecting".equals(state) ? Formatting.YELLOW : Formatting.RED;
-        systemLines.add(Text.literal(cfg.prefix + " " + Platforms.displayName(platform) + ": " + T.t(state)
-                + (detail.isEmpty() ? "" : " (" + detail + ")")).formatted(c));
+        ChatFormatting c = "connected".equals(state) ? ChatFormatting.GREEN
+                : "connecting".equals(state) ? ChatFormatting.YELLOW : ChatFormatting.RED;
+        systemLines.add(Component.literal(cfg.prefix + " " + Platforms.displayName(platform) + ": " + T.t(state)
+                + (detail.isEmpty() ? "" : " (" + detail + ")")).withStyle(c));
     }
 
     private void onNowPlaying(JsonObject o) {
@@ -231,8 +231,8 @@ public class ChatManager {
             nowPlaying.trackChangedAt = now;
             trackSoundPending.set(true);
             if (cfg.npAnnounceChat) {
-                systemLines.add(Text.literal("♪ " + title + (artist.isEmpty() ? "" : " - " + artist))
-                        .formatted(Formatting.GREEN));
+                systemLines.add(Component.literal("♪ " + title + (artist.isEmpty() ? "" : " - " + artist))
+                        .withStyle(ChatFormatting.GREEN));
             }
         }
     }
@@ -249,18 +249,18 @@ public class ChatManager {
         media.clear();
     }
 
-    public void notifyLocal(Text t) { systemLines.add(t); }
+    public void notifyLocal(Component t) { systemLines.add(t); }
 
     private boolean toChat() { return !"hud".equalsIgnoreCase(cfg.displayMode); }
     private boolean toHud() { return !"chat".equalsIgnoreCase(cfg.displayMode); }
 
     /** Dipanggil tiap tick di thread client. */
-    public void tick(MinecraftClient client) {
+    public void tick(Minecraft client) {
         // tahan pesan sampai masuk dunia (kecuali layar simulasi di menu utama)
-        if (client.inGameHud == null || (client.player == null && !simulating)) return;
-        Text t;
+        if (client.gui == null || (client.player == null && !simulating)) return;
+        Component t;
         while ((t = systemLines.poll()) != null) {
-            client.inGameHud.getChatHud().addMessage(t); // pesan sistem selalu di chat
+            client.gui.getChat().addMessage(t); // pesan sistem selalu di chat
         }
         goals.syncTargets();
         long likes = pendingLikes.getAndSet(0);
@@ -269,8 +269,8 @@ public class ChatManager {
 
         List<LiveMessage> ready = queue.drain();
         for (LiveMessage m : ready) {
-            Text rendered = MessageRenderer.render(m, cfg);
-            if (toChat()) client.inGameHud.getChatHud().addMessage(rendered);
+            Component rendered = MessageRenderer.render(m, cfg);
+            if (toChat()) client.gui.getChat().addMessage(rendered);
             if (toHud()) hud.add(rendered, m.priority(), m.platform());
             history.add(rendered, m.type());
             onDisplayed(client, m);
@@ -284,7 +284,7 @@ public class ChatManager {
         }
     }
 
-    private void onDisplayed(MinecraftClient client, LiveMessage m) {
+    private void onDisplayed(Minecraft client, LiveMessage m) {
         switch (m.type()) {
             case "comment" -> {
                 if (m.isUrgent()) {
@@ -330,7 +330,7 @@ public class ChatManager {
         }
     }
 
-    private void addGoal(MinecraftClient client, String id, long n) {
+    private void addGoal(Minecraft client, String id, long n) {
         GoalManager.Goal g = goals.add(id, n);
         if (g == null) return;
         effects.goalReached(client);
@@ -341,8 +341,8 @@ public class ChatManager {
                     cfg.goalAutoNext ? T.f("Next goal: %s", TopGifters.compact(g.target)) : T.t("Thank you everyone!"),
                     0, c, 14, null);
         }
-        systemLines.add(Text.literal(cfg.prefix + " " + T.f("%s goal reached!", goalLabel(g)))
-                .styled(st -> st.withColor(c).withBold(true)));
+        systemLines.add(Component.literal(cfg.prefix + " " + T.f("%s goal reached!", goalLabel(g)))
+                .withStyle(st -> st.withColor(c).withBold(true)));
     }
 
     private void showBanner(LiveMessage m) {
@@ -378,13 +378,13 @@ public class ChatManager {
         }
     }
 
-    private void alertUrgent(MinecraftClient client, LiveMessage m) {
+    private void alertUrgent(Minecraft client, LiveMessage m) {
         if (!cfg.urgentTitle) return;
         int c = ConfigManager.rgb(cfg.urgentColor, 0xFF5555);
-        client.inGameHud.setTitleTicks(4, Math.max(1, cfg.urgentTitleSeconds) * 20, 12);
-        client.inGameHud.setSubtitle(Text.literal("— " + MessageRenderer.clean(m.nickname(), 40)
-                + " (" + Platforms.displayName(m.platform()) + ")").formatted(Formatting.GRAY));
-        client.inGameHud.setTitle(Text.literal(MessageRenderer.clean(m.message(), 40))
-                .styled(st -> st.withColor(c).withBold(true)));
+        client.gui.setTimes(4, Math.max(1, cfg.urgentTitleSeconds) * 20, 12);
+        client.gui.setSubtitle(Component.literal("— " + MessageRenderer.clean(m.nickname(), 40)
+                + " (" + Platforms.displayName(m.platform()) + ")").withStyle(ChatFormatting.GRAY));
+        client.gui.setTitle(Component.literal(MessageRenderer.clean(m.message(), 40))
+                .withStyle(st -> st.withColor(c).withBold(true)));
     }
 }

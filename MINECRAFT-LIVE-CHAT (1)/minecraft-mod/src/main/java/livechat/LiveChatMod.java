@@ -7,13 +7,13 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,8 +23,8 @@ public class LiveChatMod implements ClientModInitializer {
     private static ConfigManager config;
     private static ChatManager chat;
     private static WebSocketClient ws;
-    private static KeyBinding settingsKey;
-    private static KeyBinding historyKey;
+    private static KeyMapping settingsKey;
+    private static KeyMapping historyKey;
     private static volatile int openScreen = 0; // 1 = pengaturan, 2 = riwayat, 3 = simulasi
     private static volatile boolean openSettings = false;
 
@@ -40,7 +40,7 @@ public class LiveChatMod implements ClientModInitializer {
     /** Tampilkan kesalahan koneksi bridge di chat (merah), bukan hanya di log. */
     private static void wireClient() {
         ws.setErrorListener(msg -> {
-            if (config.showBridgeErrors) chat.notifyLocal(Text.literal(config.prefix + " " + msg).formatted(Formatting.RED));
+            if (config.showBridgeErrors) chat.notifyLocal(Component.literal(config.prefix + " " + msg).withStyle(ChatFormatting.RED));
         });
         // pengaturan sumber (username, API key, dll.) dikirim ke bridge setiap kali tersambung
         ws.setOpenMessage(() -> config.sourcesJson());
@@ -52,8 +52,8 @@ public class LiveChatMod implements ClientModInitializer {
     }
 
     private static int say(com.mojang.brigadier.context.CommandContext<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> ctx,
-                           String msg, Formatting f) {
-        ctx.getSource().sendFeedback(Text.literal(config.prefix + " " + msg).formatted(f));
+                           String msg, ChatFormatting f) {
+        ctx.getSource().sendFeedback(Component.literal(config.prefix + " " + msg).withStyle(f));
         return 1;
     }
 
@@ -66,32 +66,33 @@ public class LiveChatMod implements ClientModInitializer {
         wireClient();
         ws.start();
 
-        settingsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.livechat.settings", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, "category.livechat"));
+        KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("livechat", "main"));
+        settingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.livechat.settings", InputConstants.Type.KEYSYM, InputConstants.KEY_K, category));
 
-        historyKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.livechat.history", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_H, "category.livechat"));
+        historyKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.livechat.history", InputConstants.Type.KEYSYM, InputConstants.KEY_H, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(c -> {
             chat.tick(c);
-            while (historyKey.wasPressed()) {
-                if (c.currentScreen == null) openScreen = 2;
+            while (historyKey.consumeClick()) {
+                if (c.gui.screen() == null) openScreen = 2;
             }
-            if (openScreen != 0 && c.currentScreen == null) {
+            if (openScreen != 0 && c.gui.screen() == null) {
                 int which = openScreen;
                 openScreen = 0;
-                if (which == 2) c.setScreen(new HistoryScreen(null));
-                else if (which == 3) c.setScreen(new SimulationScreen(null));
+                if (which == 2) c.gui.setScreen(new HistoryScreen(null));
+                else if (which == 3) c.gui.setScreen(new SimulationScreen(null));
             }
-            while (settingsKey.wasPressed()) {
-                if (c.currentScreen == null) openSettings = true;
+            while (settingsKey.consumeClick()) {
+                if (c.gui.screen() == null) openSettings = true;
             }
-            if (openSettings && c.currentScreen == null) {
+            if (openSettings && c.gui.screen() == null) {
                 openSettings = false;
-                c.setScreen(new SettingsScreen());
+                c.gui.setScreen(new SettingsScreen());
             }
         });
-        HudRenderCallback.EVENT.register((ctx, tickCounter) -> {
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("livechat", "overlay"), ctx -> {
             chat.hud().render(ctx);
             chat.widgets().render(ctx);
         });
@@ -116,14 +117,14 @@ public class LiveChatMod implements ClientModInitializer {
                         }))
                         .then(ClientCommandManager.literal("status").executes(ctx ->
                                 say(ctx, "Bridge: " + ws.getState() + " | " + chat.platformSummary()
-                                        + " | " + T.t("Queue") + ": " + chat.queued(), Formatting.YELLOW)))
+                                        + " | " + T.t("Queue") + ": " + chat.queued(), ChatFormatting.YELLOW)))
                         .then(ClientCommandManager.literal("reconnect").executes(ctx -> {
                             ws.restart();
-                            return say(ctx, T.t("Reconnecting to the bridge..."), Formatting.YELLOW);
+                            return say(ctx, T.t("Reconnecting to the bridge..."), ChatFormatting.YELLOW);
                         }))
                         .then(ClientCommandManager.literal("apply").executes(ctx ->
-                                pushConfig() ? say(ctx, T.t("Source settings sent to the bridge."), Formatting.GREEN)
-                                        : say(ctx, T.t("Bridge is not connected."), Formatting.RED)))
+                                pushConfig() ? say(ctx, T.t("Source settings sent to the bridge."), ChatFormatting.GREEN)
+                                        : say(ctx, T.t("Bridge is not connected."), ChatFormatting.RED)))
                         .then(ClientCommandManager.literal("reload").executes(ctx -> {
                             config = ConfigManager.load();
                             T.setLanguage(config.language);
@@ -133,18 +134,18 @@ public class LiveChatMod implements ClientModInitializer {
                             ws = new WebSocketClient(config, chat::onRaw, () -> { });
                             wireClient();
                             ws.start();
-                            return say(ctx, T.t("Config reloaded."), Formatting.GREEN);
+                            return say(ctx, T.t("Config reloaded."), ChatFormatting.GREEN);
                         }))
                         // /livechat mode <chat|hud|both>
                         .then(ClientCommandManager.literal("mode")
                                 .then(ClientCommandManager.argument("mode", StringArgumentType.word()).executes(ctx -> {
                                     String mode = StringArgumentType.getString(ctx, "mode").toLowerCase();
                                     if (!mode.equals("chat") && !mode.equals("hud") && !mode.equals("both")) {
-                                        return say(ctx, T.t("Choose: chat, hud, or both"), Formatting.RED);
+                                        return say(ctx, T.t("Choose: chat, hud, or both"), ChatFormatting.RED);
                                     }
                                     config.displayMode = mode;
                                     config.save();
-                                    return say(ctx, T.t("Display mode") + ": " + mode, Formatting.GREEN);
+                                    return say(ctx, T.t("Display mode") + ": " + mode, ChatFormatting.GREEN);
                                 })))
                         .then(ClientCommandManager.literal("clear").executes(ctx -> {
                             chat.clear();
@@ -196,12 +197,12 @@ public class LiveChatMod implements ClientModInitializer {
                         .then(ClientCommandManager.literal("goal")
                                 .then(ClientCommandManager.literal("reset").executes(ctx -> {
                                     chat.goals().reset();
-                                    return say(ctx, T.t("Goals reset."), Formatting.GREEN);
+                                    return say(ctx, T.t("Goals reset."), ChatFormatting.GREEN);
                                 })))
                         .then(ClientCommandManager.literal("topgifter")
                                 .then(ClientCommandManager.literal("reset").executes(ctx -> {
                                     chat.topGifters().reset();
-                                    return say(ctx, T.t("Top gifters reset."), Formatting.GREEN);
+                                    return say(ctx, T.t("Top gifters reset."), ChatFormatting.GREEN);
                                 })))));
     }
 }

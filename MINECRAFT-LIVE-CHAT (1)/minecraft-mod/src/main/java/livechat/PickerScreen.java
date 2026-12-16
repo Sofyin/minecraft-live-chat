@@ -1,10 +1,12 @@
 package livechat;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -36,8 +38,8 @@ public class PickerScreen extends Screen {
     private String selected;
     private List<String> all = List.of();
     private List<String> filtered = new ArrayList<>();
-    private TextFieldWidget search;
-    private TextFieldWidget pathField;
+    private EditBox search;
+    private EditBox pathField;
     private double scroll = 0;
     private int px, py, pw, ph, listTop, listBottom;
     private String status = "";
@@ -48,7 +50,7 @@ public class PickerScreen extends Screen {
 
     public PickerScreen(Screen parent, String title, List<Tab> tabs, String current,
                         Consumer<String> onPick, Consumer<String> onPreview, Function<String, String> label) {
-        super(Text.literal(title));
+        super(Component.literal(title));
         this.parent = parent;
         this.title = title;
         this.tabs = tabs;
@@ -66,11 +68,11 @@ public class PickerScreen extends Screen {
     private boolean fileTab() { return tabs.get(tab).files(); }
 
     @Override
-    public boolean shouldPause() { return false; }
+    public boolean isPauseScreen() { return false; }
 
     @Override
-    public void close() {
-        if (client != null) client.setScreen(parent);
+    public void onClose() {
+        if (minecraft != null) minecraft.gui.setScreen(parent);
     }
 
     @Override
@@ -83,20 +85,20 @@ public class PickerScreen extends Screen {
         int tw = (pw - 16) / tabs.size();
         for (int i = 0; i < tabs.size(); i++) {
             int idx = i;
-            ButtonWidget b = ButtonWidget.builder(Text.literal(T.t(tabs.get(i).name())), btn -> {
+            Button b = Button.builder(Component.literal(T.t(tabs.get(i).name())), btn -> {
                 tab = idx;
                 scroll = 0;
                 rebuild = true;
-            }).dimensions(px + 8 + i * tw, py + 20, tw - 2, 18).build();
+            }).bounds(px + 8 + i * tw, py + 20, tw - 2, 18).build();
             b.active = i != tab;
-            addDrawableChild(b);
+            addRenderableWidget(b);
         }
 
-        search = new TextFieldWidget(textRenderer, px + 8, py + 44, pw - 16, 18, Text.literal("search"));
-        search.setPlaceholder(Text.literal(T.t("Search...")));
+        search = new EditBox(font, px + 8, py + 44, pw - 16, 18, Component.literal("search"));
+        search.setHint(Component.literal(T.t("Search...")));
         search.setMaxLength(60);
-        search.setChangedListener(s -> { applyFilter(); scroll = 0; });
-        addDrawableChild(search);
+        search.setResponder(s -> { applyFilter(); scroll = 0; });
+        addRenderableWidget(search);
         setInitialFocus(search);
 
         all = tabs.get(tab).items().get();
@@ -107,28 +109,28 @@ public class PickerScreen extends Screen {
         listBottom = py + ph - (files ? 86 : 42);
 
         if (files) {
-            pathField = new TextFieldWidget(textRenderer, px + 8, py + ph - 56, pw - 90, 18, Text.literal("path"));
-            pathField.setPlaceholder(Text.literal(T.t("Paste a file path (.wav) to import")));
+            pathField = new EditBox(font, px + 8, py + ph - 56, pw - 90, 18, Component.literal("path"));
+            pathField.setHint(Component.literal(T.t("Paste a file path (.wav) to import")));
             pathField.setMaxLength(400);
-            addDrawableChild(pathField);
-            addDrawableChild(ButtonWidget.builder(Text.literal(T.t("Import")), b -> {
+            addRenderableWidget(pathField);
+            addRenderableWidget(Button.builder(Component.literal(T.t("Import")), b -> {
                 doImport(pathField.getText());
                 pathField.setText("");
-            }).dimensions(px + pw - 78, py + ph - 56, 70, 18).build());
+            }).bounds(px + pw - 78, py + ph - 56, 70, 18).build());
         } else {
             pathField = null;
         }
 
         int by = py + ph - 24;
         int bw = (pw - 24) / 3;
-        addDrawableChild(ButtonWidget.builder(Text.literal(T.t("None")), b -> {
+        addRenderableWidget(Button.builder(Component.literal(T.t("None")), b -> {
             onPick.accept("none");
-            close();
-        }).dimensions(px + 8, by, bw, 18).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal(T.t("Select")), b -> pick())
-                .dimensions(px + 12 + bw, by, bw, 18).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal(T.t("Cancel")), b -> close())
-                .dimensions(px + 16 + 2 * bw, by, bw, 18).build());
+            onClose();
+        }).bounds(px + 8, by, bw, 18).build());
+        addRenderableWidget(Button.builder(Component.literal(T.t("Select")), b -> pick())
+                .bounds(px + 12 + bw, by, bw, 18).build());
+        addRenderableWidget(Button.builder(Component.literal(T.t("Cancel")), b -> onClose())
+                .bounds(px + 16 + 2 * bw, by, bw, 18).build());
     }
 
     private void applyFilter() {
@@ -143,7 +145,7 @@ public class PickerScreen extends Screen {
 
     private void pick() {
         if (selected != null && !selected.isEmpty()) onPick.accept(selected);
-        close();
+        onClose();
     }
 
     private void doImport(String raw) {
@@ -167,7 +169,7 @@ public class PickerScreen extends Screen {
     }
 
     /** Dipanggil saat file diseret ke jendela game (tanpa @Override agar aman antarversi mapping). */
-    public void onFilesDropped(List<Path> paths) {
+    public void onFilesDrop(List<Path> paths) {
         if (!fileTab()) {
             status = T.t("Open the \"My files\" tab to import sounds.");
             statusError = true;
@@ -181,15 +183,16 @@ public class PickerScreen extends Screen {
     }
 
     /** Screen.render() memanggil ini lagi di super.render(); dikosongkan agar tidak menimpa isi layar. */
-    @Override
-    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) { }
+    public void extractBackground(GuiGraphicsExtractor ctx) { }
 
-    private void drawBg(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    private void drawBg(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, width, height, 0x90000000); // tembus pandang agar efek partikel tetap terlihat
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        int mouseX = Gx.mouseX(ctx), mouseY = Gx.mouseY(ctx);
+        float delta = Gx.partial(ctx);
         if (rebuild) {
             rebuild = false;
             clearAndInit();
@@ -197,9 +200,9 @@ public class PickerScreen extends Screen {
         drawBg(ctx, mouseX, mouseY, delta);
         ctx.fill(px, py, px + pw, py + ph, Theme.panel());
         ctx.fill(px, py, px + pw, py + 1, Theme.accent());
-        ctx.drawTextWithShadow(textRenderer, Text.literal(title), px + 8, py + 6, 0xFFFFFFFF);
+        Gx.shadow(ctx, font, Component.literal(title), px + 8, py + 6, 0xFFFFFFFF);
         String count = filtered.size() + " / " + all.size();
-        ctx.drawTextWithShadow(textRenderer, Text.literal(count), px + pw - 8 - textRenderer.getWidth(count), py + 6,
+        Gx.shadow(ctx, font, Component.literal(count), px + pw - 8 - font.width(count), py + 6,
                 0xFFAAAAAA);
 
         // daftar
@@ -217,11 +220,11 @@ public class PickerScreen extends Screen {
             else if (hover) ctx.fill(px + 8, y, px + pw - 8, y + ROW, 0x30FFFFFF);
             String text = label.apply(item);
             if (item.equals(current)) text = "● " + text;
-            ctx.drawText(textRenderer, textRenderer.trimToWidth(text, pw - 36), px + 12, y + 3,
+            Gx.text(ctx, font, font.plainSubstrByWidth(text, pw - 36), px + 12, y + 3,
                     sel ? 0xFFFFFFFF : 0xFFCCCCCC, false);
         }
         if (filtered.isEmpty()) {
-            ctx.drawText(textRenderer, T.t("No results"), px + 12, listTop + 4, 0xFF888888, false);
+            Gx.text(ctx, font, T.t("No results"), px + 12, listTop + 4, 0xFF888888, false);
         }
         ctx.disableScissor();
         double ms = maxScroll();
@@ -233,21 +236,23 @@ public class PickerScreen extends Screen {
         }
 
         if (fileTab()) {
-            ctx.drawText(textRenderer, textRenderer.trimToWidth(
+            Gx.text(ctx, font, font.plainSubstrByWidth(
                     T.t("Or drag & drop a .wav / .aiff / .au file onto the game window."), pw - 16),
                     px + 8, listBottom + 3, 0xFF999999, false);
         }
         if (!status.isEmpty()) {
-            ctx.drawText(textRenderer, textRenderer.trimToWidth(status, pw - 16), px + 8, listBottom + (fileTab() ? 14 : 3),
+            Gx.text(ctx, font, font.plainSubstrByWidth(status, pw - 16), px + 8, listBottom + (fileTab() ? 14 : 3),
                     statusError ? 0xFFFF6666 : 0xFF66DD88, false);
         }
-        super.render(ctx, mouseX, mouseY, delta);
+        super.extractRenderState(ctx);
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) return true;
-        if (button == 0 && mx >= px + 8 && mx < px + pw - 14 && my >= listTop && my < listBottom) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x(), my = event.y();
+        int button = event.button();
+        if (super.mouseClicked(event, doubleClick)) return true;
+        if (Gx.left(button) && mx >= px + 8 && mx < px + pw - 14 && my >= listTop && my < listBottom) {
             int idx = (int) ((my - listTop + scroll) / ROW);
             if (idx >= 0 && idx < filtered.size()) {
                 String item = filtered.get(idx);
@@ -274,10 +279,11 @@ public class PickerScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == 264 || keyCode == 265) { // panah bawah / atas
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
+        if (keyCode == Gx.KEY_DOWN || keyCode == Gx.KEY_UP) { // panah bawah / atas
             int idx = filtered.indexOf(selected);
-            idx = keyCode == 264 ? Math.min(filtered.size() - 1, idx + 1) : Math.max(0, idx - 1);
+            idx = keyCode == Gx.KEY_DOWN ? Math.min(filtered.size() - 1, idx + 1) : Math.max(0, idx - 1);
             if (idx >= 0 && idx < filtered.size()) {
                 selected = filtered.get(idx);
                 if (idx * ROW < scroll) scroll = idx * ROW;
@@ -286,15 +292,15 @@ public class PickerScreen extends Screen {
             }
             return true;
         }
-        if ((keyCode == 257 || keyCode == 335) && (pathField == null || !pathField.isFocused())) { // Enter
+        if ((Gx.isEnter(keyCode)) && (pathField == null || !pathField.isFocused())) { // Enter
             pick();
             return true;
         }
-        if ((keyCode == 257 || keyCode == 335) && pathField != null && pathField.isFocused()) {
+        if ((Gx.isEnter(keyCode)) && pathField != null && pathField.isFocused()) {
             doImport(pathField.getText());
             pathField.setText("");
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 }

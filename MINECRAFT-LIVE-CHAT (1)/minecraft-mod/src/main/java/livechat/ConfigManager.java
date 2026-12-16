@@ -4,7 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -361,7 +361,7 @@ public class ConfigManager {
         Integer v = parseHex(s);
         if (v != null) return v;
         if (s != null) {
-            Formatting f = Formatting.byName(s.trim().toLowerCase());
+            ChatFormatting f = ChatFormatting.getByName(s.trim().toLowerCase());
             if (f != null && f.getColorValue() != null) return f.getColorValue();
         }
         return def;

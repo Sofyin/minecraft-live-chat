@@ -1,10 +1,9 @@
 package livechat;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.resources.Identifier;
 
 import java.io.ByteArrayInputStream;
 import java.util.Base64;
@@ -64,12 +63,12 @@ public class WebFrames {
         if (png != null) {
             try {
                 NativeImage ni = NativeImage.read(new ByteArrayInputStream(png));
-                MinecraftClient mc = MinecraftClient.getInstance();
-                Identifier next = Identifier.of("livechat", "web_" + id + "_" + (++s.seq));
-                mc.getTextureManager().registerTexture(next, new NativeImageBackedTexture(ni));
+                Minecraft mc = Minecraft.getInstance();
+                Identifier next = Identifier.fromNamespaceAndPath("livechat", "web_" + id + "_" + (++s.seq));
+                mc.getTextureManager().register(next, Gx.texture(ni));
                 Identifier old = s.tex;
                 s.tex = next;
-                if (old != null) mc.getTextureManager().destroyTexture(old);
+                if (old != null) mc.getTextureManager().release(old);
             } catch (Exception e) {
                 LiveChatMod.LOGGER.warn("Frame web tidak valid: {}", e.toString());
             }
@@ -83,7 +82,7 @@ public class WebFrames {
         if (s == null) return;
         s.pending.set(null);
         if (s.tex != null) {
-            MinecraftClient.getInstance().getTextureManager().destroyTexture(s.tex);
+            Minecraft.getInstance().getTextureManager().release(s.tex);
             s.tex = null;
         }
         s.state = "";
