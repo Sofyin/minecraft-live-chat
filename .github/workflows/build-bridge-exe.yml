@@ -1,0 +1,31 @@
+# Membuat LiveChatBridge.exe di server GitHub (tanpa perlu memasang Python di PC).
+# Pakai: unggah proyek ini ke repo GitHub, buka tab Actions > "Build bridge exe" > Run workflow,
+# lalu unduh artifact "LiveChatBridge-windows".
+name: Build bridge exe
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: >
+          pyinstaller --noconfirm --clean --onefile --name LiveChatBridge
+          --add-data "config.json;." --collect-all TikTokLive --collect-all pytchat
+          --hidden-import tiktok_client --hidden-import youtube_client --hidden-import twitch_client
+          --hidden-import donation_client --hidden-import saweria_client --hidden-import spotify_client
+          --hidden-import spotify_local --hidden-import spotify_auth --hidden-import web_capture
+          main.py
+      - run: copy config.json dist\config.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiveChatBridge-windows
+          path: |
+            bridge/dist/LiveChatBridge.exe
+            bridge/dist/config.json
