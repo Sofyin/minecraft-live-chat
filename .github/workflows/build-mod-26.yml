@@ -28,6 +28,15 @@ jobs:
           echo "$DIR" > mod_dir.txt
           cd "$DIR"
           /opt/gradle-9.8.0/bin/gradle build --no-daemon 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+      - name: Tampilkan error kompilasi
+        if: failure()
+        shell: bash
+        run: |
+          echo '### Error kompilasi' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error:|warning: \[|What went wrong|Could not|requires" -A2 build.log | head -150 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error:" build.log | sed 's/^/::error::/' | head -40 || true
       - uses: actions/upload-artifact@v5
         if: always()
         with:
