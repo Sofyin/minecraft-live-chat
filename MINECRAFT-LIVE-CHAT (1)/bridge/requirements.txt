@@ -1,0 +1,4 @@
+TikTokLive>=6.0
+websockets>=13.0
+# Opsional, hanya jika memakai YouTube mode "pytchat" (tanpa API key):
+pytchat>=0.5

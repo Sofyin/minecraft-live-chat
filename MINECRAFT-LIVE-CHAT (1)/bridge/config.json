@@ -1,0 +1,72 @@
+{
+  "websocket": {
+    "host": "127.0.0.1",
+    "port": 8765,
+    "token": ""
+  },
+  "tiktok": {
+    "enabled": false,
+    "username": ""
+  },
+  "youtube": {
+    "enabled": false,
+    "mode": "pytchat",
+    "video": "",
+    "api_key": "",
+    "units_per_coin": 1
+  },
+  "twitch": {
+    "enabled": false,
+    "channel": ""
+  },
+  "donation": {
+    "enabled": false,
+    "urls": [],
+    "rupiah_per_coin": 1000
+  },
+  "spotify": {
+    "enabled": false,
+    "client_id": "",
+    "client_secret": "",
+    "refresh_token": "",
+    "poll_seconds": 4,
+    "mode": "local"
+  },
+  "priority": {
+    "keywords": {
+      "urgent": [
+        "AWAS",
+        "BAHAYA",
+        "STOP"
+      ],
+      "priority": [
+        "BANTU",
+        "LIHAT",
+        "KANAN",
+        "KIRI",
+        "BOSS"
+      ]
+    },
+    "member_is_priority": true,
+    "gift_is_priority": true,
+    "gift_priority_seconds": 60,
+    "min_gift_coins": 1,
+    "manual_urgent_users": [],
+    "follow_notification": true,
+    "follow_priority": false
+  },
+  "spam": {
+    "duplicate_window_seconds": 10,
+    "max_per_user": 5,
+    "per_user_window_seconds": 5
+  },
+  "reconnect": {
+    "min_delay_seconds": 3,
+    "max_delay_seconds": 60
+  },
+  "web": {
+    "enabled": false,
+    "browser": "",
+    "items": []
+  }
+}
